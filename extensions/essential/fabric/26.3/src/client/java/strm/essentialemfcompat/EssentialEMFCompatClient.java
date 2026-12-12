@@ -18,6 +18,7 @@ public class EssentialEMFCompatClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        EssentialMixins.add(); // if Essential was not in place yet at preLaunch
         ConfigRegistry.section(MOD_ID, "Essential")
                 .group(ConfigRegistry.DEFAULT_GROUP, null)
                 .addBoolean(KEY_COSMETICS, "Cosmetics follow EMF", true,

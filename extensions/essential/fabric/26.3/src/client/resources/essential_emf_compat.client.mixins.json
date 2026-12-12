@@ -4,7 +4,6 @@
   "package": "strm.essentialemfcompat.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
-    "EssentialModelRendererMixin",
     "LivingEntityRendererMixin"
   ],
   "injectors": {

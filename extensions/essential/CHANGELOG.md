@@ -8,6 +8,14 @@
 - "Cosmetics follow EMF" option in the EMF Compat settings
 - "Method" option: Restore pose (default) or Skip setup, which leaves out Essential's second pose setup
 
+### Technical
+
+- The hook in Essential's cosmetics renderer has its own mixin config (`essential_emf_compat.essential.mixins.json`).
+  Essential's loader adds Essential and its jar in its own preLaunch entrypoint, after Mixin has read the mixin
+  configs, so a config naming Essential's classes from the start never finds them (the `@Pseudo` mixin was skipped
+  without a message). The config is added once Essential is in place (preLaunch, or at the start of the client
+  entrypoint) and Mixin is told to read it at once, as Essential's loader does for its own configs.
+
 ### Dependencies
 
 - Minecraft 26.3, Fabric
