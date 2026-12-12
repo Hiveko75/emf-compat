@@ -21,6 +21,9 @@ In the EMF Compat settings, under **Essential**:
 | Option | Default | What it does |
 |---|---|---|
 | Cosmetics follow EMF | On | Off puts back Essential's own behaviour |
+| Method | Restore pose | How the EMF pose is kept, see below |
+
+**Restore pose** lets Essential set up the pose again as it always does, then puts the EMF pose back before the cosmetics are placed. **Skip setup** leaves Essential's extra pose setup out, because the model already holds the right pose at that point. That saves the repeated work, which is small either way. Restore pose is the default because Essential's emote code also runs during that setup; if emotes or cosmetics look wrong with Skip setup, switch back.
 
 ## Requirements
 

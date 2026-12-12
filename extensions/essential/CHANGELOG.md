@@ -6,6 +6,7 @@
 
 - Essential cosmetics follow EMF player animations (head, body, arms, legs and the model root, scale included)
 - "Cosmetics follow EMF" option in the EMF Compat settings
+- "Method" option: Restore pose (default) or Skip setup, which leaves out Essential's second pose setup
 
 ### Dependencies
 
