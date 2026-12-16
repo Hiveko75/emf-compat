@@ -34,6 +34,8 @@ stonecutter.replacements {
         string(deobf) { replace(from, to) }
     }
     string(since('26.3')) { replace('.getAttackAnim(', '.getSwingAnimation(') }
+    // 26.4 dropped Mth.clamp; java.lang.Math.clamp (Java 21) has the same overloads for int, float and double.
+    string(since('26.4')) { replace('Mth.clamp(', 'Math.clamp(') }
     string(since('1.20.5')) { replace('EnchantmentTableBlock', 'EnchantingTableBlock') }
     // Every boat was a Boat; now a Boat is one kind of AbstractBoat.
     regex(modern) { replace('\\bBoat\\b(?!\\.Type)', 'AbstractBoat', '\\bAbstractBoat\\b', 'Boat') }

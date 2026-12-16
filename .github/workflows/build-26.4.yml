@@ -1,6 +1,6 @@
 # Builds the unofficial Minecraft 26.4 port of EMF Compat: Core and the Not Enough Animations and Essential add-ons
 # (ports/26.4), when started by hand from the Actions tab. No builds on push or pull requests.
-name: Build 26.4 port (Core, NEA, Essential; Fabric)
+name: Build 26.4 port (Core, NEA, Essential, Touch'n Motion; Fabric)
 
 on:
   workflow_dispatch:
@@ -34,7 +34,7 @@ jobs:
           ./gradlew :core-fabric-26.4:build --stacktrace
 
       - name: Build add-ons
-        run: ./gradlew :nea-fabric-26.4:build :essential-fabric-26.4:build --stacktrace
+        run: ./gradlew :nea-fabric-26.4:build :essential-fabric-26.4:build :touch-n-motion:26.4-fabric:build --stacktrace
 
       - name: Collect jars
         run: |
@@ -42,6 +42,7 @@ jobs:
           cp ../../core/fabric/26.4/build/libs/*.jar out/
           cp ../../extensions/nea/fabric/26.4/build/libs/*.jar out/
           cp ../../extensions/essential/fabric/26.4/build/libs/*.jar out/
+          cp ../../extensions/touch_n_motion/versions/26.4-fabric/build/libs/*.jar out/
           rm -f out/*-sources.jar
           ls -l out
           # The mixin configs named in fabric.mod.json must be in each jar (the main build checks this too).
@@ -71,4 +72,4 @@ jobs:
           [ -n "$TAG" ] || exit 0
           if gh release view "$TAG" >/dev/null 2>&1; then echo "release $TAG exists"; exit 0; fi
           gh release create "$TAG" out/*.jar --target "$GITHUB_SHA" --prerelease \
-            --title "EMF Compat: Core, NEA and Essential for Minecraft 26.4 (unofficial port, ${TAG##*-})" --notes-file release-notes.md
+            --title "EMF Compat: Core, NEA, Essential and Touch'n Motion for Minecraft 26.4 (unofficial port, ${TAG##*-})" --notes-file release-notes.md

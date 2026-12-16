@@ -74,7 +74,7 @@ dependencies {
 
     compileOnly n.emf
     compileOnly n.etf
-    compileOnly "com.terraformersmc:modmenu:${n.modmenu_version}" // optional: the way to the settings from the mod list
+    compileOnly(n.modmenu ?: "com.terraformersmc:modmenu:${n.modmenu_version}") // optional: the way to the settings from the mod list
 
     // Unit tests of the pure logic: no game needed.
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'

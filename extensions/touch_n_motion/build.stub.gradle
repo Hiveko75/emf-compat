@@ -1,0 +1,2 @@
+// Stand-in buildscript for the 1.21.1-neoforge node in ports/26.4: Stonecutter needs the node whose
+// sources are in git (vcsVersion) to exist, but the 26.4 port build only builds the 26.4-fabric node.

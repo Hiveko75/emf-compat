@@ -106,6 +106,22 @@ ext.tnmNodes = [
         emf            : 'maven.modrinth:entity-model-features:3.3.11-fabric-26.3',
         etf            : 'maven.modrinth:entitytexturefeatures:7.2.5-fabric-26.3',
     ],
+    // Hiveko's unofficial 26.4 build; built from ports/26.4 (Gradle 9.8, Loom 1.19.7), not from the root build.
+    '26.4-fabric': [
+        loader         : 'fabric',
+        dropMixins     : ['LevelRendererAccessor'],
+        span           : 'modern',
+        java           : 25,
+        mod_version    : '1.0.5+26.4',
+        core           : ':core-fabric-26.4',
+        loader_version : '0.20.1',
+        fabric_version : '0.169.4+26.4',
+        // Mod Menu for 26.4 is on Modrinth only so far.
+        modmenu        : 'maven.modrinth:modmenu:22.0.0-rc.1',
+        emf_version    : '3.3.16',
+        emf            : 'maven.modrinth:entity-model-features:3.3.16-fabric-26.4',
+        etf            : 'maven.modrinth:entitytexturefeatures:7.2.9-fabric-26.4',
+    ],
 ]
 
 // The node being built: its own values over the mod's.
