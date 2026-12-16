@@ -159,9 +159,14 @@ public final class Fright implements InteractionProvider {
     private static void listen() {
         if (listening) return;
         listening = true;
-        //? if >=1.21 {
+        // 26.4 gave the listener a fourth parameter (a flag); it is not needed here.
+        //? if >=26.4 {
+        /*Minecraft.getInstance().getSoundManager().addListener((sound, accessor, range, flag) -> heard(sound));
+        *///?}
+        //? if >=1.21 && <26.4 {
         Minecraft.getInstance().getSoundManager().addListener((sound, accessor, range) -> heard(sound));
-        //?} else {
+        //?}
+        //? if <1.21 {
         /*Minecraft.getInstance().getSoundManager().addListener((sound, accessor) -> heard(sound));
         *///?}
     }
