@@ -1,6 +1,6 @@
-# Builds the unofficial Minecraft 26.4 port of EMF Compat: Core and the Not Enough Animations add-on
+# Builds the unofficial Minecraft 26.4 port of EMF Compat: Core and the Not Enough Animations and Essential add-ons
 # (ports/26.4), when started by hand from the Actions tab. No builds on push or pull requests.
-name: Build 26.4 port (Core + NEA, Fabric)
+name: Build 26.4 port (Core, NEA, Essential; Fabric)
 
 on:
   workflow_dispatch:
@@ -33,14 +33,15 @@ jobs:
           chmod +x ./gradlew
           ./gradlew :core-fabric-26.4:build --stacktrace
 
-      - name: Build NEA add-on
-        run: ./gradlew :nea-fabric-26.4:build --stacktrace
+      - name: Build add-ons
+        run: ./gradlew :nea-fabric-26.4:build :essential-fabric-26.4:build --stacktrace
 
       - name: Collect jars
         run: |
           mkdir -p out
           cp ../../core/fabric/26.4/build/libs/*.jar out/
           cp ../../extensions/nea/fabric/26.4/build/libs/*.jar out/
+          cp ../../extensions/essential/fabric/26.4/build/libs/*.jar out/
           rm -f out/*-sources.jar
           ls -l out
           # The mixin configs named in fabric.mod.json must be in each jar (the main build checks this too).
@@ -49,6 +50,9 @@ jobs:
               unzip -l "$j" "$m" >/dev/null || { echo "$j lacks $m"; exit 1; }
             done
           done
+          # The Essential add-on adds its second mixin config itself at start-up, so it is not named in fabric.mod.json.
+          unzip -l out/essential-emf-compat-26.4-*.jar essential_emf_compat.essential.mixins.json >/dev/null \
+            || { echo "Essential add-on lacks essential_emf_compat.essential.mixins.json"; exit 1; }
 
       - name: Upload jars
         uses: actions/upload-artifact@v4
@@ -67,4 +71,4 @@ jobs:
           [ -n "$TAG" ] || exit 0
           if gh release view "$TAG" >/dev/null 2>&1; then echo "release $TAG exists"; exit 0; fi
           gh release create "$TAG" out/*.jar --target "$GITHUB_SHA" --prerelease \
-            --title "EMF Compat: Core and NEA for Minecraft 26.4 (unofficial port, ${TAG##*-})" --notes-file release-notes.md
+            --title "EMF Compat: Core, NEA and Essential for Minecraft 26.4 (unofficial port, ${TAG##*-})" --notes-file release-notes.md

@@ -1,7 +1,7 @@
-// Separate build for the unofficial Minecraft 26.4 port of EMF Compat: Core and the Not Enough Animations add-on.
+// Separate build for the unofficial Minecraft 26.4 port of EMF Compat: Core and the Not Enough Animations and Essential add-ons.
 // 26.4 needs Loom 1.19.7 (older Loom breaks on 26.4's LWJGL version), and that Loom needs Gradle 9.8.
 // The main build in the repository root stays on its own Gradle and Loom, so the 26.4 modules are built from here:
-//   cd ports/26.4 && ./gradlew :core-fabric-26.4:build && ./gradlew :nea-fabric-26.4:build
+//   cd ports/26.4 && ./gradlew :core-fabric-26.4:build && ./gradlew :nea-fabric-26.4:build :essential-fabric-26.4:build
 pluginManagement {
     repositories {
         gradlePluginPortal()
@@ -20,3 +20,6 @@ project(":core-fabric-26.4").projectDir = file("../../core/fabric/26.4")
 
 include("nea-fabric-26.4")
 project(":nea-fabric-26.4").projectDir = file("../../extensions/nea/fabric/26.4")
+
+include("essential-fabric-26.4")
+project(":essential-fabric-26.4").projectDir = file("../../extensions/essential/fabric/26.4")
