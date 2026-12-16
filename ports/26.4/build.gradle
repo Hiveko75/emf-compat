@@ -1,0 +1,13 @@
+// Puts each mod's icon into its jar, as the root build does (resources/icons/icon_<mod_id>.png).
+subprojects {
+    afterEvaluate { p ->
+        def iconSource = rootProject.file("../../resources/icons/icon_${p.findProperty('mod_id')}.png")
+        def processResources = p.tasks.findByName('processResources')
+        if (iconSource.exists() && processResources instanceof ProcessResources) {
+            processResources.from(iconSource) {
+                into '.'
+                rename { 'icon.png' }
+            }
+        }
+    }
+}
