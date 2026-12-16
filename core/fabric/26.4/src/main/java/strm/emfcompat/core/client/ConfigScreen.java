@@ -18,7 +18,6 @@ import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
-import net.minecraft.util.Mth;
 import strm.emfcompat.core.ConfigRegistry;
 import strm.emfcompat.core.ConfigRows;
 import strm.emfcompat.core.EMFCompatConfig;
@@ -91,7 +90,7 @@ public class ConfigScreen extends Screen {
 
         List<ConfigRegistry.Section> sections = new ArrayList<>(ConfigRegistry.orderedSections());
         tabMaxScroll = Math.max(0, sections.size() - maxVisible);
-        tabScroll = Mth.clamp(tabScroll, 0, tabMaxScroll);
+        tabScroll = Math.clamp(tabScroll, 0, tabMaxScroll);
 
         int tabY = tabTop;
         int end = Math.min(sections.size(), tabScroll + maxVisible);
@@ -171,7 +170,7 @@ public class ConfigScreen extends Screen {
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         // Scroll the tab column while the cursor is over it.
         if (tabMaxScroll > 0 && mouseX < 12 + TAB_WIDTH + 8) {
-            int updated = Mth.clamp(tabScroll - (int) Math.signum(scrollY), 0, tabMaxScroll);
+            int updated = Math.clamp(tabScroll - (int) Math.signum(scrollY), 0, tabMaxScroll);
             if (updated != tabScroll) {
                 tabScroll = updated;
                 rebuildWidgets();
@@ -340,7 +339,7 @@ public class ConfigScreen extends Screen {
             }
             COLLAPSED.put(section.id + "/" + group.id, !isCollapsed(section, group));
             rowsDirty = true;
-            Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+            Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
             return true;
         }
 
