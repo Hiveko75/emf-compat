@@ -1,0 +1,70 @@
+# Builds the unofficial Minecraft 26.4 port of EMF Compat: Core and the Not Enough Animations add-on
+# (ports/26.4), when started by hand from the Actions tab. No builds on push or pull requests.
+name: Build 26.4 port (Core + NEA, Fabric)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ports/26.4
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # Loom reads the core jar while it configures the add-on, so the core is built first, in its own run.
+      - name: Build core
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :core-fabric-26.4:build --stacktrace
+
+      - name: Build NEA add-on
+        run: ./gradlew :nea-fabric-26.4:build --stacktrace
+
+      - name: Collect jars
+        run: |
+          mkdir -p out
+          cp ../../core/fabric/26.4/build/libs/*.jar out/
+          cp ../../extensions/nea/fabric/26.4/build/libs/*.jar out/
+          rm -f out/*-sources.jar
+          ls -l out
+          # The mixin configs named in fabric.mod.json must be in each jar (the main build checks this too).
+          for j in out/*.jar; do
+            for m in $(unzip -p "$j" fabric.mod.json | python3 -c "import json,sys;print(' '.join(json.load(sys.stdin).get('mixins',[])))"); do
+              unzip -l "$j" "$m" >/dev/null || { echo "$j lacks $m"; exit 1; }
+            done
+          done
+
+      - name: Upload jars
+        uses: actions/upload-artifact@v4
+        with:
+          name: emf-compat-26.4-port
+          path: ports/26.4/out/*.jar
+          retention-days: 14
+
+      # Publishes the jars as a pre-release of this fork, tagged with hiveko_release from ports/26.4/gradle.properties,
+      # unless that release already exists.
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(grep '^hiveko_release=' gradle.properties | cut -d= -f2)
+          [ -n "$TAG" ] || exit 0
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "release $TAG exists"; exit 0; fi
+          gh release create "$TAG" out/*.jar --target "$GITHUB_SHA" --prerelease \
+            --title "EMF Compat: Core and NEA for Minecraft 26.4 (unofficial port, ${TAG##*-})" --notes-file release-notes.md
