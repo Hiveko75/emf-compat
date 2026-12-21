@@ -1,0 +1,97 @@
+# Builds EMF Compat: Essential for Fabric 26.3 (root build) and Fabric 26.4 (ports/26.4) and puts both jars into
+# one GitHub release of this fork. The add-on is not on Modrinth, so its version stays 1.0.0 and a later build
+# replaces the jars of the same release (run with "replace" ticked).
+name: Release the Essential add-on (Fabric 26.3 and 26.4)
+
+# Started by hand only (Actions -> Run workflow).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag'
+        required: true
+        default: 'essential-1.0.0'
+      replace:
+        description: 'The release exists already: replace its jars'
+        type: boolean
+        default: false
+
+concurrency:
+  group: release-essential
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 25, 21 and 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+            25
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make installed JDKs visible to Gradle toolchains
+        run: echo "org.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64" >> ~/.gradle/gradle.properties
+
+      - name: Build for 26.3 (root build, core first)
+        run: |
+          ./gradlew :core-fabric-26.3:build --configure-on-demand --stacktrace
+          ./gradlew :essential-fabric-26.3:build --stacktrace
+
+      - name: Build for 26.4 (ports/26.4, core first)
+        working-directory: ports/26.4
+        run: |
+          ./gradlew :core-fabric-26.4:build --stacktrace
+          ./gradlew :essential-fabric-26.4:build --stacktrace
+
+      - name: Collect and check the two jars
+        run: |
+          mkdir -p out
+          cp upload/Essential/fabric/26.3/emf_compat_essential_fabric_26.3_*.jar out/
+          cp extensions/essential/fabric/26.4/build/libs/essential-emf-compat-26.4-*.jar out/
+          rm -f out/*-sources.jar
+          ls -l out
+          [ "$(ls out/*.jar | wc -l)" = 2 ] || { echo "expected two jars"; exit 1; }
+          for j in out/*.jar; do
+            for f in fabric.mod.json icon.png essential_emf_compat.essential.mixins.json \
+                     strm/essentialemfcompat/mixin/EssentialModelRendererMixin.class; do
+              unzip -l "$j" "$f" >/dev/null || { echo "$j lacks $f"; exit 1; }
+            done
+            unzip -p "$j" fabric.mod.json | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['id'], d['version'], d['depends'])"
+          done
+          sha512sum out/*.jar
+
+      - name: Upload jars
+        uses: actions/upload-artifact@v4
+        with:
+          name: emf-compat-essential
+          path: out/*.jar
+          retention-days: 14
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          REPLACE: ${{ inputs.replace }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [ "$REPLACE" != "true" ]; then echo "release $TAG exists; run again with replace ticked"; exit 1; fi
+            gh release upload "$TAG" out/*.jar --clobber
+            gh release edit "$TAG" --notes-file extensions/essential/release-notes.md
+          else
+            gh release create "$TAG" out/*.jar --target "$GITHUB_SHA" \
+              --title "EMF Compat: Essential 1.0.0 (Fabric 26.3 and 26.4)" \
+              --notes-file extensions/essential/release-notes.md
+          fi

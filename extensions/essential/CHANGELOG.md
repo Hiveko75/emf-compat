@@ -1,13 +1,15 @@
 # EMF Compat: Essential — Changelog
 
-## Unreleased
+## 1.0.0
+
+GitHub release `essential-1.0.0` of Hiveko's fork (21 Dec 2026), for Fabric 26.3 and 26.4.
+
+### Changed since the first test builds
 
 - Shared the Essential implementation and tests from upstream PR #83 between Fabric 26.3 and 26.4.x.
 - Scoped pose handling to Essential's player layer and reused the pose buffer across draws.
 - Preserved the previous cosmetics setting, added support for the global switch and added startup warnings for changed renderer targets.
 - Added the compressed backpack icon.
-
-## 1.0.0
 
 ### Added
 
