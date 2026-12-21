@@ -10,6 +10,7 @@
   ],
   "contact": {},
   "license": "GPL-3.0",
+  "icon": "icon.png",
   "environment": "client",
   "entrypoints": {
     "client": [
@@ -19,14 +20,11 @@
       "strm.essentialemfcompat.EssentialMixins"
     ]
   },
-  "mixins": [
-    "essential_emf_compat.client.mixins.json"
-  ],
   "depends": {
     "fabricloader": ">=${loader_version}",
     "fabric-api": "*",
-    "minecraft": "~${minecraft_version}",
-    "entity_model_features": ">=3.2.4",
+    "minecraft": "${minecraft_version}",
+    "entity_model_features": ">=${emf_version}",
     "emf_compat_core": ">=2.3.0"
   },
   "suggests": {

@@ -1,5 +1,6 @@
 package strm.essentialemfcompat;
 
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
@@ -21,19 +22,34 @@ import org.spongepowered.asm.mixin.Mixins;
 public class EssentialMixins implements PreLaunchEntrypoint {
     private static final Logger LOG = LoggerFactory.getLogger("EMF Compat: Essential");
     private static final String CONFIG = "essential_emf_compat.essential.mixins.json";
-    private static boolean added;
+    private static boolean queued;
+    private static boolean selected;
 
     @Override
     public void onPreLaunch() {
-        if (FabricLoader.getInstance().isModLoaded("essential")) add();
+        add();
+    }
+
+    static void checkTargets() {
+        if (!selected) return;
+        try {
+            String missing = EssentialTargets.missing();
+            if (missing != null) {
+                LOG.warn("Missing Essential cosmetics hook target ({}). Cosmetics may not follow EMF.", missing);
+            }
+        } catch (IOException | RuntimeException e) {
+            LOG.warn("Could not verify Essential's cosmetics renderer ({})", e.toString());
+        }
     }
 
     /** Adds the config if Essential is installed and it has not been added yet. */
     public static synchronized void add() {
-        if (added || !FabricLoader.getInstance().isModLoaded("essential")) return;
-        added = true;
+        if (selected || !FabricLoader.getInstance().isModLoaded("essential")) return;
         try {
-            Mixins.addConfiguration(CONFIG);
+            if (!queued) {
+                Mixins.addConfiguration(CONFIG);
+                queued = true;
+            }
             Object transformer = MixinEnvironment.getDefaultEnvironment().getActiveTransformer();
             Field processorField = transformer.getClass().getDeclaredField("processor");
             processorField.setAccessible(true);
@@ -41,9 +57,10 @@ public class EssentialMixins implements PreLaunchEntrypoint {
             Method select = processor.getClass().getDeclaredMethod("select", MixinEnvironment.class);
             select.setAccessible(true);
             select.invoke(processor, MixinEnvironment.getDefaultEnvironment());
-            LOG.info("Hook in Essential's cosmetics renderer added");
+            selected = true;
+            LOG.info("Registered Essential cosmetics mixin configuration");
         } catch (ReflectiveOperationException | RuntimeException e) {
-            LOG.warn("Hook in Essential's cosmetics renderer not added ({}); cosmetics keep the vanilla pose", e.toString());
+            LOG.warn("Could not select the Essential cosmetics mixin configuration ({})", e.toString());
         }
     }
 }
