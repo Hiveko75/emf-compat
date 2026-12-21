@@ -45,10 +45,12 @@ jobs:
       - name: Make installed JDKs visible to Gradle toolchains
         run: echo "org.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64" >> ~/.gradle/gradle.properties
 
+      # Only these two modules are set up (--configure-on-demand); the others would ask for core jars of
+      # versions that are not built here.
       - name: Build for 26.3 (root build, core first)
         run: |
           ./gradlew :core-fabric-26.3:build --configure-on-demand --stacktrace
-          ./gradlew :essential-fabric-26.3:build --stacktrace
+          ./gradlew :essential-fabric-26.3:build --configure-on-demand --stacktrace
 
       - name: Build for 26.4 (ports/26.4, core first)
         working-directory: ports/26.4
