@@ -69,6 +69,11 @@ public final class WingCapture {
         return privateDraws > 0;
     }
 
+    /** A collector that draws nothing. */
+    public static SubmitNodeCollector nowhere() {
+        return COLLECTOR;
+    }
+
     /** From here to {@link #finish}, wings that are drawn are measured. */
     public static void begin() {
         wanted = true;
