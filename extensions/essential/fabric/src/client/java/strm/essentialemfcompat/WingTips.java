@@ -21,7 +21,12 @@ final class WingTips {
     /** Two pixels of the player model, in blocks. */
     static final float CLEARLY = 2 / 16f;
 
+    // The private draw is centred on the player. Essential can park hidden parts
+    // thousands of blocks away. Leave room for oversized cosmetics.
+    private static final float MAX_DISTANCE_SQUARED = 32 * 32;
+
     private WeakReference<Object> model = new WeakReference<>(null);
+    private final Matrix4f back = new Matrix4f();
     private int corners = -1;
     /** Number of the followed corner, -1 for a side without a wing. */
     private int left = -1;
@@ -45,14 +50,26 @@ final class WingTips {
             left = right = -1;
             leftReach = rightReach = 0;
         }
-        Matrix4f back = new Matrix4f(playerBox).invert();
+        // A hidden corner can still be the remembered tip at the same vertex count.
+        if ((left >= 0 && !nearPlayer(xyz, left * 3)) || (right >= 0 && !nearPlayer(xyz, right * 3))) {
+            left = right = -1;
+            leftReach = rightReach = 0;
+        }
+        back.set(playerBox).invert();
+        if (!back.isFinite()) {
+            left = right = -1;
+            leftReach = rightReach = 0;
+            return;
+        }
         int farLeft = -1;
         int farRight = -1;
         float most = 0;
         float least = 0;
         for (int i = 0, at = 0; i < count; i++, at += 3) {
+            if (!nearPlayer(xyz, at)) continue;
             // Only the sideways part: in the game's player model, the left side is +x.
             float x = back.m00() * xyz[at] + back.m10() * xyz[at + 1] + back.m20() * xyz[at + 2] + back.m30();
+            if (!Float.isFinite(x)) continue;
             if (x > most) {
                 most = x;
                 farLeft = i;
@@ -61,11 +78,26 @@ final class WingTips {
                 farRight = i;
             }
         }
-        if (farLeft >= 0 && most >= LEAST_REACH && (left < 0 || most > leftReach + CLEARLY)) left = farLeft;
-        if (farRight >= 0 && -least >= LEAST_REACH && (right < 0 || -least > rightReach + CLEARLY)) right = farRight;
+        // A beat can bring both tips to the same side. Do not steal the other wing's
+        // corner or learn a new maximum from a folded pose. Reacquire together on spread.
+        boolean spread = most >= LEAST_REACH && -least >= LEAST_REACH;
+        if (!spread && (left >= 0 || right >= 0)) return;
+        // Even a full crossing is possible. Model identity and vertex count reset the search.
+        if (left >= 0 && right >= 0 && (sideways(back, xyz, left) <= 0 || sideways(back, xyz, right) >= 0)) return;
+        if (spread && (left < 0 || right < 0)) {
+            left = right = -1;
+            leftReach = rightReach = 0;
+        }
+        if (farLeft != right && most >= LEAST_REACH && (left < 0 || most > leftReach + CLEARLY)) left = farLeft;
+        if (farRight != left && -least >= LEAST_REACH && (right < 0 || -least > rightReach + CLEARLY)) right = farRight;
         // How far the followed corners themselves have been out, not the outermost corner of the frame.
         if (left >= 0) leftReach = Math.max(leftReach, sideways(back, xyz, left));
         if (right >= 0) rightReach = Math.max(rightReach, -sideways(back, xyz, right));
+    }
+
+    private static boolean nearPlayer(float[] xyz, int at) {
+        float x = xyz[at], y = xyz[at + 1], z = xyz[at + 2];
+        return x * x + y * y + z * z <= MAX_DISTANCE_SQUARED;
     }
 
     private static float sideways(Matrix4f back, float[] xyz, int corner) {

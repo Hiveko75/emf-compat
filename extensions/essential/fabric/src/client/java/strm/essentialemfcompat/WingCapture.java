@@ -74,6 +74,26 @@ public final class WingCapture {
         return COLLECTOR;
     }
 
+    private static boolean prepared;
+
+    /** Resolve the measuring classes during the disposable world-entry query.
+     * Do not change the pose, submit geometry or remember a synthetic wing. */
+    public static void prepare() {
+        if (prepared) return;
+        prepared = true;
+        EssentialWings.prepare();
+        spare = new WingTips();
+        WingEmitters.prepare();
+    }
+
+    private static WingTips spare;
+
+    private static WingTips tracker(Object ignored) {
+        WingTips next = spare;
+        spare = null;
+        return next != null ? next : new WingTips();
+    }
+
     /** From here to {@link #finish}, wings that are drawn are measured. */
     public static void begin() {
         wanted = true;
@@ -107,7 +127,7 @@ public final class WingCapture {
         if (wings == null || wings != modelInstance) return;
         wings = null;
         if (CORNERS.count == 0) return;
-        WingTips tips = TIPS.computeIfAbsent(modelInstance, key -> new WingTips());
+        WingTips tips = TIPS.computeIfAbsent(modelInstance, WingCapture::tracker);
         tips.look(EssentialWings.modelOf(modelInstance), CORNERS.xyz, CORNERS.count, PLAYER_BOX);
         left = position(tips.left());
         right = position(tips.right());

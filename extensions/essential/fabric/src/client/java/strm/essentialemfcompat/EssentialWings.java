@@ -52,6 +52,16 @@ public final class EssentialWings {
         }
     }
 
+    /** Resolve optional methods during the first grounded probe. A later draw may retry. */
+    static void prepare() {
+        if (!INSTALLED || failed || access != null) return;
+        try {
+            access();
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            // The real draw reports a persistent failure through fail().
+        }
+    }
+
     /** True if Essential draws a wings cosmetic on the player of this render state. */
     public static boolean shownOn(Object renderState) {
         if (!INSTALLED || failed || !(renderState instanceof AvatarRenderState)) return false;

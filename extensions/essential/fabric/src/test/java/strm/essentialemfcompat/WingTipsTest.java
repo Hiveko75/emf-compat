@@ -82,4 +82,66 @@ class WingTipsTest {
         look(tips, model, 0.1f, 0, 0, 0.2f, 0, 0, 0.6f, 0, 0);
         assertEquals(2, tips.left());
     }
+
+    @Test
+    void aFoldedCornerCannotBecomeBothTips() {
+        var tips = new WingTips();
+        look(tips, model, .9f, 0, 0, -.2f, 0, 0);
+        look(tips, model, -.9f, 0, 0, .2f, 0, 0);
+        assertEquals(-1, tips.right());
+        look(tips, model, .9f, 0, 0, -.8f, 0, 0);
+        assertEquals(0, tips.left());
+        assertEquals(1, tips.right());
+    }
+
+    @Test
+    void followsBothTipsAcrossTheCentreDuringAFlap() {
+        var tips = new WingTips();
+        look(tips, model, .6f, 0, 0, -.6f, 0, 0, 0, 0, 0);
+        look(tips, model, .456f, 0, 0, .105f, 0, 0, 1.1f, 0, 0);
+        assertEquals(0, tips.left());
+        assertEquals(1, tips.right());
+        look(tips, model, -.326f, 0, 0, -.940f, 0, 0, -1.1f, 0, 0);
+        assertEquals(0, tips.left());
+        assertEquals(1, tips.right());
+    }
+
+    @Test
+    void bothTipsCanCrossAndReturnWithoutSwitchingTrails() {
+        var tips = new WingTips();
+        look(tips, model, 1.5f, 0, 0, -1.5f, 0, 0);
+        look(tips, model, -.8f, 0, 0, .9f, 0, 0);
+        assertEquals(0, tips.left());
+        assertEquals(1, tips.right());
+        look(tips, model, 1.5f, 0, 0, -1.5f, 0, 0);
+        assertEquals(0, tips.left());
+        assertEquals(1, tips.right());
+    }
+
+    @Test
+    void ignoresHiddenPartsOnEveryAxisAndReplacesAHiddenCachedTip() {
+        var tips = new WingTips();
+        for (int axis = 0; axis < 3; axis++) {
+            float[] xyz = {2,0,0, -2,0,0, 1,0,0, -1,0,0};
+            var shown = new Object();
+            tips.look(shown, xyz, 4, new Matrix4f());
+            assertEquals(0, tips.left());
+            xyz[axis] = 10000;
+            xyz[axis + 3] = -10000;
+            tips.look(shown, xyz, 4, new Matrix4f());
+            assertEquals(2, tips.left());
+            assertEquals(3, tips.right());
+            tips.look(shown, xyz, 4, new Matrix4f().zero());
+            assertEquals(-1, tips.left());
+            assertEquals(-1, tips.right());
+        }
+    }
+
+    @Test
+    void ignoresInfiniteOutliers() {
+        var tips = new WingTips();
+        tips.look(model, new float[]{Float.POSITIVE_INFINITY, 0, 0, .8f, 0, 0, -.8f, 0, 0}, 3, new Matrix4f());
+        assertEquals(1, tips.left());
+        assertEquals(2, tips.right());
+    }
 }
