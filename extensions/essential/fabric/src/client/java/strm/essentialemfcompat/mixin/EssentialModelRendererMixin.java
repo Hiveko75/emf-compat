@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import strm.essentialemfcompat.CosmeticPose;
 import strm.essentialemfcompat.EssentialEMFCompatClient;
+import strm.essentialemfcompat.WingCapture;
 import traben.entity_model_features.EMFAnimationApi;
 
 /**
@@ -41,7 +42,7 @@ public abstract class EssentialModelRendererMixin {
         AvatarRenderState previous = essentialemfcompat$submitting;
         essentialemfcompat$submitting = state;
         try {
-            original.call(matrices, collector, light, state, yaw, pitch);
+            original.call(matrices, WingCapture.collector(collector, matrices, state), light, state, yaw, pitch);
         } finally {
             essentialemfcompat$submitting = previous;
         }

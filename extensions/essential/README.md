@@ -4,13 +4,21 @@ A small client-side mod that makes **[Essential](https://modrinth.com/mod/essent
 
 Without it, a player animation pack such as **[Fresh Animations: Player Extension](https://modrinth.com/resourcepack/fa-player-extension)** moves the head, body, arms and legs, but Essential still places hats, wings, capes and back items where the vanilla pose would have the body. The cosmetics float next to the model, or stay still while the body leans, breathes or swings its arms.
 
-Both Fabric builds use the same Java sources, mixins, tests and icon as [upstream PR #83](https://github.com/victorkozhokin/emf-compat/pull/83) at [a52d53b](https://github.com/Hiveko75/emf-compat/commit/a52d53b954074f9b810ca067c5c7fe9dcf1ae373). The 26.4 build is maintained in this fork.
+It also leaves out the elytra on a player who wears Essential wings, and lets **[Elytra Contrails](https://modrinth.com/mod/elytra-contrails-mod)** start its trails at the tips of those wings.
+
+Both Fabric builds use the same sources. The part that follows EMF is the one of [upstream PR #83](https://github.com/victorkozhokin/emf-compat/pull/83) at [a52d53b](https://github.com/Hiveko75/emf-compat/commit/a52d53b954074f9b810ca067c5c7fe9dcf1ae373); the wings part and the 26.4 build exist in this fork only.
 
 ## How it works
 
 Minecraft 26.3 and 26.4 pose the player body once per frame, and EMF animates it straight after that. Essential's cosmetics layer then poses the model a second time before it reads where the parts are, which puts every part back into the vanilla pose. This addon keeps the EMF pose through that second call, so Essential reads the same pose the body is drawn with.
 
 The addon only acts during Essential's player layer submission, when the render state matches and EMF reports an animated model. Direct calls for first-person arms and previews keep their usual behaviour.
+
+### Wings and elytra
+
+Essential draws its wings and the game draws the elytra, both on the same back. While a wings cosmetic is shown on a player, the elytra is not drawn. This changes the look only: the elytra stays in its slot and flies as before.
+
+Elytra Contrails finds the wing tips by drawing the flying player a second time into a list of its own. The elytra stays in that draw, so the mod still decides by itself when a trail starts and ends. The addon measures the Essential wings in the same draw and gives the mod their tips: the outermost corner of the model on each side. That corner is followed through the wing's animation. If no tip is found, the trails stay where the tips of the elytra would be.
 
 ## Settings
 
@@ -20,16 +28,19 @@ In the EMF Compat settings, under **Essential**:
 |---|---|---|
 | Cosmetics follow EMF | On | Off puts back Essential's own behaviour |
 | Method | Restore pose | How the EMF pose is kept, see below |
+| Wings replace the elytra | On | Off draws the elytra together with Essential wings, as without this addon |
+| Trails from the wing tips | On | Off starts the trails where the tips of the elytra would be |
 
 **Restore pose** lets Essential run its setup, including emote handling, then restores the EMF pose before cosmetics are placed. **Skip setup** omits the second setup call. Try Restore pose if emotes or cosmetics look wrong.
 
-Both modes respect the global EMF Compat switch. On startup, the addon copies the previous `essential.cosmetics` setting to `essential.enabled` if the new key is unset.
+All of these respect the global EMF Compat switch. The two wings options apply to every player you see, not only to yourself. On startup, the addon copies the previous `essential.cosmetics` setting to `essential.enabled` if the new key is unset.
 
 ## Requirements
 
 - Minecraft 26.3 or 26.4.x with the corresponding Fabric API and addon JAR
 - Entity Model Features 3.3.11 or later on 26.3, or 3.3.16 or later on 26.4.x
 - EMF Compat Core 2.3.0 or later
+- Elytra Contrails 1.6.x for the trails (optional)
 - Essential (the addon does nothing without it, and does not stop the game from starting)
 
 ## Building

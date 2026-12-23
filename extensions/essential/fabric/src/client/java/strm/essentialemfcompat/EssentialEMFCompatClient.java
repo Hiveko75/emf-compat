@@ -14,6 +14,9 @@ public class EssentialEMFCompatClient implements ClientModInitializer {
     public static final String KEY_ENABLED = "essential.enabled";
     public static final String KEY_METHOD = "essential.cosmetics.method";
 
+    public static final String KEY_WINGS = "essential.wings.enabled";
+    public static final String KEY_WING_TRAILS = "essential.wings.trails";
+
     /** Essential's second pose setup runs, then the EMF pose is put back. */
     public static final double METHOD_RESTORE = 0;
     /** Essential's second pose setup is left out; the model still holds the EMF pose. */
@@ -37,7 +40,13 @@ public class EssentialEMFCompatClient implements ClientModInitializer {
                         new String[]{"Restore pose", "Skip setup"},
                         METHOD_RESTORE,
                         "Restore pose runs Essential's setup before restoring the animated pose. "
-                                + "Skip setup omits that call. Try Restore pose if emotes or cosmetics look wrong.");
+                                + "Skip setup omits that call. Try Restore pose if emotes or cosmetics look wrong.")
+                .addBoolean(KEY_WINGS, "Wings replace the elytra", true,
+                        "On", "The elytra is not drawn on a player who wears Essential wings. Only the look changes.",
+                        "Off", "Elytra and Essential wings are drawn together, as without this addon.")
+                .addChild(KEY_WINGS, KEY_WING_TRAILS, "Trails from the wing tips", true,
+                        "On", "Elytra Contrails starts its trails at the tips of the Essential wings.",
+                        "Off", "The trails start where the tips of the elytra would be.");
     }
 
     static boolean migrateEnabled(Map<String, Boolean> options) {
@@ -50,6 +59,14 @@ public class EssentialEMFCompatClient implements ClientModInitializer {
 
     public static boolean cosmeticsFollowEmf() {
         return EMFCompatConfig.getBoolean(KEY_ENABLED, true);
+    }
+
+    public static boolean wingsReplaceElytra() {
+        return EMFCompatConfig.getBoolean(KEY_WINGS, true);
+    }
+
+    public static boolean trailsFromWings() {
+        return EMFCompatConfig.getBoolean(KEY_WING_TRAILS, true);
     }
 
     public static boolean skipSetup() {

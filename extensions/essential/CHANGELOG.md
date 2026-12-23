@@ -1,5 +1,13 @@
 # EMF Compat: Essential — Changelog
 
+## Unreleased
+
+Not tried in the game yet.
+
+- The elytra is not drawn on a player who wears an Essential wings cosmetic ("Wings replace the elytra").
+- Elytra Contrails starts its trails at the moving tips of the Essential wings ("Trails from the wing tips").
+- New hooks: the game's elytra layer, Elytra Contrails' wing tip search and Essential's `ModelInstance.render`. All are optional; without one of them that part stays as it was.
+
 ## 1.0.0
 
 GitHub release `essential-1.0.0` of Hiveko's fork (21 Dec 2026), for Fabric 26.3 and 26.4.

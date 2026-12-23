@@ -37,6 +37,9 @@ public class EssentialMixins implements PreLaunchEntrypoint {
             if (missing != null) {
                 LOG.warn("Missing Essential cosmetics hook target ({}). Cosmetics may not follow EMF.", missing);
             }
+            if (EssentialTargets.wingHookMissing()) {
+                LOG.warn("Missing Essential wings hook target. Elytra Contrails keeps the elytra's wing tips.");
+            }
         } catch (IOException | RuntimeException e) {
             LOG.warn("Could not verify Essential's cosmetics renderer ({})", e.toString());
         }

@@ -53,6 +53,9 @@ dependencies {
     add(optional, "maven.modrinth:entity-model-features:${emf_version}-fabric-${emf_mc_version}")
     add(optional, "maven.modrinth:entitytexturefeatures:${etf_version}-fabric-${emf_mc_version}")
 
+    // Elytra Contrails, optional: the trails of Essential wings (WingTipSamplerMixin).
+    add(optional, "maven.modrinth:dWMHBEAQ:${contrails_version}")
+
     testImplementation sourceSets.client.output
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -90,7 +93,7 @@ processResources {
 def targetJavaVersion = target_java_version.toInteger()
 processClientResources {
     inputs.property 'targetJavaVersion', targetJavaVersion
-    filesMatching('essential_emf_compat.essential.mixins.json') {
+    filesMatching('essential_emf_compat.*.mixins.json') {
         expand(targetJavaVersion: targetJavaVersion)
     }
 }
