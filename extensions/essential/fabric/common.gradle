@@ -57,6 +57,7 @@ dependencies {
     add(optional, "maven.modrinth:dWMHBEAQ:${contrails_version}")
 
     testImplementation sourceSets.client.output
+    testImplementation "maven.modrinth:dWMHBEAQ:${contrails_version}"
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }

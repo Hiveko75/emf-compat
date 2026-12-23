@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** Replace a standard elytra pair and the matching snap entries as one operation. */
+/** Move an elytra pair and the matching snap entries as one operation. */
 public final class WingEmitters {
     private WingEmitters() {}
 
@@ -19,8 +19,8 @@ public final class WingEmitters {
         if (original.size() != 2 || !pair(left, right)) return null;
         Emitter a = original.get(0);
         Emitter b = original.get(1);
-        // Keep custom EMF emitters, invisible bones and the empty model-change frame intact.
-        if (!standard(a) || !standard(b) || a.isLeftWing() == b.isLeftWing()) return null;
+        // Contrails resolves the side from the final bone, even when both tips share a root in FA+ Player.
+        if (!visibleElytra(a) || !visibleElytra(b) || a.isLeftWing() == b.isLeftWing()) return null;
         List<Emitter> tips = new ArrayList<>(2);
         tips.add(move(a, left, right));
         tips.add(move(b, left, right));
@@ -37,9 +37,9 @@ public final class WingEmitters {
         return tips;
     }
 
-    private static boolean standard(Emitter e) {
-        return e.visible() && "elytra".equals(e.modelName())
-                && (e.isLeftWing() ? "/leftWingTip" : "/rightWingTip").equals(e.boneName());
+    private static boolean visibleElytra(Emitter e) {
+        // EMF appends the variant number to the model name and supplies full bone paths.
+        return e.visible() && e.modelName() != null && e.modelName().startsWith("elytra");
     }
 
     private static Emitter move(Emitter e, Vec3 left, Vec3 right) {
