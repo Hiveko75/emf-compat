@@ -23,7 +23,7 @@ import java.util.Map;
  *
  * <p>The mod's own search runs as always and decides whether there is a trail on this frame. The two positions
  * it found on the elytra are exchanged, and wings with two pairs add two more. Where no wing tip was found, its own answer stays. The hook is inside the
- * search and not where it is called, so it goes together with Vanilla Finest Fixes, which hooks the call.
+ * search and not where it is called, so it goes together with Modpack Patches, which hooks the call.
  */
 @Pseudo
 @Mixin(WingTipSampler.class)
