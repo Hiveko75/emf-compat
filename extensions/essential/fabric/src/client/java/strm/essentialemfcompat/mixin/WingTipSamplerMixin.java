@@ -21,8 +21,8 @@ import java.util.Map;
 /**
  * Elytra Contrails 1.6.x: on a player who wears Essential wings, the trails start at the tips of those wings.
  *
- * <p>The mod's own search runs as always and decides whether there is a trail on this frame. Only the two positions
- * it found on the elytra are exchanged. Where no wing tip was found, its own answer stays. The hook is inside the
+ * <p>The mod's own search runs as always and decides whether there is a trail on this frame. The two positions
+ * it found on the elytra are exchanged, and wings with two pairs add two more. Where no wing tip was found, its own answer stays. The hook is inside the
  * search and not where it is called, so it goes together with Vanilla Finest Fixes, which hooks the call.
  */
 @Pseudo
@@ -44,6 +44,7 @@ public abstract class WingTipSamplerMixin {
             WingTipSampler.PlayerEmitters found = original.call(player, partialTick);
             if (!measure || !found.valid() || !WingCapture.unfolded()) return found;
             List<Emitter> tips = WingEmitters.replace(found.emitters(), WingCapture.left(), WingCapture.right(),
+                    WingCapture.lowerLeft(), WingCapture.lowerRight(),
                     config != null && config.alwaysSnapTrail ? gatheredTrailsThisFrame : null, player.getId());
             return tips == null ? found : new WingTipSampler.PlayerEmitters(true, tips);
         } finally {

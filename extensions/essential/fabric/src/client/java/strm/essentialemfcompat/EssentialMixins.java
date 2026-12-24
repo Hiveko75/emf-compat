@@ -40,6 +40,9 @@ public class EssentialMixins implements PreLaunchEntrypoint {
             if (EssentialTargets.wingHookMissing()) {
                 LOG.warn("Missing Essential wings hook target. Elytra Contrails keeps the elytra's wing tips.");
             }
+            if (EssentialTargets.boneHookMissing()) {
+                LOG.warn("Missing Essential bone hook target. Double wings leave two trails.");
+            }
         } catch (IOException | RuntimeException e) {
             LOG.warn("Could not verify Essential's cosmetics renderer ({})", e.toString());
         }

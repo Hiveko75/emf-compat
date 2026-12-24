@@ -14,16 +14,26 @@ public final class WingEmitters {
     static void prepare() { /* Resolve the optional Contrails helper during the grounded probe. */ }
 
     /** Null leaves both the sample and the snap map alone. */
-    public static List<Emitter> replace(List<Emitter> original, Vec3 left, Vec3 right,
+    static List<Emitter> replace(List<Emitter> original, Vec3 left, Vec3 right,
+            Map<Integer, List<Emitter>> snap, int id) {
+        return replace(original, left, right, null, null, snap, id);
+    }
+
+    /** With a second pair there are four tips, always in the same order: Elytra Contrails keeps its trails by place. */
+    public static List<Emitter> replace(List<Emitter> original, Vec3 left, Vec3 right, Vec3 lowerLeft, Vec3 lowerRight,
             Map<Integer, List<Emitter>> snap, int id) {
         if (original.size() != 2 || !pair(left, right)) return null;
         Emitter a = original.get(0);
         Emitter b = original.get(1);
         // Contrails resolves the side from the final bone, even when both tips share a root in FA+ Player.
         if (!visibleElytra(a) || !visibleElytra(b) || a.isLeftWing() == b.isLeftWing()) return null;
-        List<Emitter> tips = new ArrayList<>(2);
+        List<Emitter> tips = new ArrayList<>(4);
         tips.add(move(a, left, right));
         tips.add(move(b, left, right));
+        if (pair(lowerLeft, lowerRight)) {
+            tips.add(move(a, lowerLeft, lowerRight));
+            tips.add(move(b, lowerLeft, lowerRight));
+        }
         if (snap != null) {
             List<Emitter> kept = snap.get(id);
             if (kept == null || kept.size() < 2) return null;

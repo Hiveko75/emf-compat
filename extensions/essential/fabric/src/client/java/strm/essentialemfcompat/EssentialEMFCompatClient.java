@@ -17,6 +17,8 @@ public class EssentialEMFCompatClient implements ClientModInitializer {
     public static final String KEY_WINGS = "essential.wings.enabled";
     public static final String KEY_WING_TRAILS = "essential.wings.trails";
 
+    public static final String KEY_FOUR_TRAILS = "essential.wings.four_trails";
+
     /** Essential's second pose setup runs, then the EMF pose is put back. */
     public static final double METHOD_RESTORE = 0;
     /** Essential's second pose setup is left out; the model still holds the EMF pose. */
@@ -46,7 +48,10 @@ public class EssentialEMFCompatClient implements ClientModInitializer {
                         "Off", "Elytra and Essential wings are drawn together, as without this addon.")
                 .addChild(KEY_WINGS, KEY_WING_TRAILS, "Trails from the wing tips", true,
                         "On", "Elytra Contrails starts its trails at the tips of the Essential wings.",
-                        "Off", "The trails start where the tips of the elytra would be.");
+                        "Off", "The trails start where the tips of the elytra would be.")
+                .addChild(KEY_WING_TRAILS, KEY_FOUR_TRAILS, "Four trails for double wings", true,
+                        "On", "Wings with two pairs leave four trails, one from the tip of each wing.",
+                        "Off", "All wings leave two trails, one on each side.");
     }
 
     static boolean migrateEnabled(Map<String, Boolean> options) {
@@ -67,6 +72,10 @@ public class EssentialEMFCompatClient implements ClientModInitializer {
 
     public static boolean trailsFromWings() {
         return EMFCompatConfig.getBoolean(KEY_WING_TRAILS, true);
+    }
+
+    public static boolean fourTrails() {
+        return EMFCompatConfig.getBoolean(KEY_FOUR_TRAILS, true);
     }
 
     public static boolean skipSetup() {

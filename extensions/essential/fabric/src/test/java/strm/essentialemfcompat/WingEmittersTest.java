@@ -52,4 +52,23 @@ class WingEmittersTest {
             assertSame(original, snap.get(7));
         }
     }
+
+    @Test
+    void addsTheSecondPairAfterTheFirstInTheListAndInTheSnapEntries() {
+        var lowerLeft = new Vec3(1, 1, 3);
+        var lowerRight = new Vec3(-1, 1, 3);
+        var right = new Emitter(Vec3.ZERO, false, "elytra", "/rightWingTip", true);
+        var left = new Emitter(Vec3.ZERO, true, "elytra", "/leftWingTip", true);
+        var body = new Emitter(Vec3.ZERO, false, "player", "/body/trailSpawner", true);
+        var snap = new HashMap<Integer, List<Emitter>>();
+        snap.put(7, List.of(body, right, left));
+        var tips = WingEmitters.replace(List.of(right, left), LEFT, RIGHT, lowerLeft, lowerRight, snap, 7);
+        assertEquals(List.of(RIGHT, LEFT, lowerRight, lowerLeft), tips.stream().map(Emitter::position).toList());
+        assertEquals(List.of(false, true, false, true), tips.stream().map(Emitter::isLeftWing).toList());
+        assertEquals(5, snap.get(7).size());
+        assertSame(body, snap.get(7).get(0));
+        assertEquals(tips, snap.get(7).subList(1, 5));
+        // An incomplete second pair leaves the two tips
+        assertEquals(2, WingEmitters.replace(List.of(right, left), LEFT, RIGHT, lowerLeft, null, null, 7).size());
+    }
 }

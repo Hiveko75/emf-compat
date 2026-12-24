@@ -24,6 +24,8 @@ public final class WingCapture {
     private static final CornerRecorder CORNERS = new CornerRecorder();
     /** Per wings a player wears (Essential's ModelInstance). */
     private static final Map<Object, WingTips> TIPS = new WeakHashMap<>();
+    private static final Map<Object, WingPairs> PAIRS = new WeakHashMap<>();
+    private static final WingParts PARTS = new WingParts();
 
     private static int privateDraws;
     private static boolean wanted;
@@ -32,6 +34,9 @@ public final class WingCapture {
     private static AvatarRenderState state;
     private static Vec3 left;
     private static Vec3 right;
+    // The second pair, or null
+    private static Vec3 lowerLeft;
+    private static Vec3 lowerRight;
 
     /** Takes the custom geometry of the wings and nothing else; the other cosmetics are not needed for the search. */
     private static final SubmitNodeCollector COLLECTOR = (SubmitNodeCollector) Proxy.newProxyInstance(
@@ -83,6 +88,7 @@ public final class WingCapture {
         prepared = true;
         EssentialWings.prepare();
         spare = new WingTips();
+        new WingPairs().look(null, PARTS, CORNERS.xyz, new Matrix4f(), true);
         WingEmitters.prepare();
     }
 
@@ -98,14 +104,14 @@ public final class WingCapture {
     public static void begin() {
         wanted = true;
         state = null;
-        left = right = null;
+        left = right = lowerLeft = lowerRight = null;
     }
 
     public static void finish() {
         wanted = false;
         wings = null;
         state = null;
-        left = right = null;
+        left = right = lowerLeft = lowerRight = null;
     }
 
     /** The collector for Essential's cosmetics layer: the given one, or the measuring one. */
@@ -121,6 +127,16 @@ public final class WingCapture {
         if (!wanted || state == null || !EssentialWings.isWings(modelInstance)) return;
         wings = modelInstance;
         CORNERS.clear();
+        PARTS.clear();
+    }
+
+    /** Essential begins to draw one bone of a model, with everything that hangs on it. */
+    public static void boneBegins(Object bone) {
+        if (wings != null) PARTS.begin(bone, CORNERS.count);
+    }
+
+    public static void boneEnds(Object bone) {
+        if (wings != null) PARTS.end(bone, CORNERS.count);
     }
 
     public static void modelEnds(Object modelInstance) {
@@ -131,6 +147,14 @@ public final class WingCapture {
         tips.look(EssentialWings.modelOf(modelInstance), CORNERS.xyz, CORNERS.count, PLAYER_BOX);
         left = position(tips.left());
         right = position(tips.right());
+        if (!EssentialEMFCompatClient.fourTrails()) return;
+        int[] four = PAIRS.computeIfAbsent(modelInstance, instance -> new WingPairs())
+                .look(EssentialWings.modelOf(modelInstance), PARTS, CORNERS.xyz, PLAYER_BOX, unfolded());
+        if (four == null) return;
+        left = position(four[0]);
+        right = position(four[1]);
+        lowerLeft = position(four[2]);
+        lowerRight = position(four[3]);
     }
 
     private static Vec3 position(int corner) {
@@ -152,5 +176,14 @@ public final class WingCapture {
 
     public static Vec3 right() {
         return right;
+    }
+
+    /** The second pair of wings, or null. */
+    public static Vec3 lowerLeft() {
+        return lowerLeft;
+    }
+
+    public static Vec3 lowerRight() {
+        return lowerRight;
     }
 }

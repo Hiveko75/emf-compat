@@ -23,6 +23,12 @@ final class EssentialTargets {
                 .noneMatch(m -> m.name.equals("render"));
     }
 
+    /** The hook that tells the parts of the wings apart (BoneMixin). */
+    static boolean boneHookMissing() throws IOException {
+        return read("/gg/essential/model/Bone.class", ClassReader.SKIP_CODE).methods.stream()
+                .noneMatch(m -> m.name.matches("render(-[\\w-]+)?"));
+    }
+
     static String missing(ClassNode renderer) throws IOException {
         // Read the packaged annotations so that Loom's remapped selectors are checked too.
         var mixin = read("mixin/EssentialModelRendererMixin.class", ClassReader.SKIP_CODE);

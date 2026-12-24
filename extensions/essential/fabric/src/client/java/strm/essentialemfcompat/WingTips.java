@@ -20,6 +20,8 @@ final class WingTips {
     static final float LEAST_REACH = 0.3f;
     /** Two pixels of the player model, in blocks. */
     static final float CLEARLY = 2 / 16f;
+    /** Half a pixel of the player model. */
+    static final float EQUAL = 1 / 32f;
 
     // The private draw is centred on the player. Essential can park hidden parts
     // thousands of blocks away. Leave room for oversized cosmetics.
@@ -70,11 +72,11 @@ final class WingTips {
             // Only the sideways part: in the game's player model, the left side is +x.
             float x = back.m00() * xyz[at] + back.m10() * xyz[at + 1] + back.m20() * xyz[at + 2] + back.m30();
             if (!Float.isFinite(x)) continue;
-            if (x > most) {
-                most = x;
+            if (x > 0 && farther(back, xyz, x, i, most, farLeft)) {
+                most = Math.max(most, x);
                 farLeft = i;
-            } else if (x < least) {
-                least = x;
+            } else if (x < 0 && farther(back, xyz, -x, i, -least, farRight)) {
+                least = Math.min(least, x);
                 farRight = i;
             }
         }
@@ -95,12 +97,27 @@ final class WingTips {
         if (right >= 0) rightReach = Math.max(rightReach, -sideways(back, xyz, right));
     }
 
-    private static boolean nearPlayer(float[] xyz, int at) {
+    /** Up and down in the player model's space, up is negative. */
+    static float height(Matrix4f back, float[] xyz, int corner) {
+        int at = corner * 3;
+        return back.m01() * xyz[at] + back.m11() * xyz[at + 1] + back.m21() * xyz[at + 2] + back.m31();
+    }
+
+    /**
+     * Many wings are flat boxes whose outer edge is upright: two corners reach equally far. The upper one is taken, or
+     * the two sides could end up with different ones.
+     */
+    static boolean farther(Matrix4f back, float[] xyz, float reach, int corner, float most, int far) {
+        if (far < 0 || Math.abs(reach - most) > EQUAL) return reach > most;
+        return height(back, xyz, corner) < height(back, xyz, far) - EQUAL;
+    }
+
+    static boolean nearPlayer(float[] xyz, int at) {
         float x = xyz[at], y = xyz[at + 1], z = xyz[at + 2];
         return x * x + y * y + z * z <= MAX_DISTANCE_SQUARED;
     }
 
-    private static float sideways(Matrix4f back, float[] xyz, int corner) {
+    static float sideways(Matrix4f back, float[] xyz, int corner) {
         int at = corner * 3;
         return back.m00() * xyz[at] + back.m10() * xyz[at + 1] + back.m20() * xyz[at + 2] + back.m30();
     }

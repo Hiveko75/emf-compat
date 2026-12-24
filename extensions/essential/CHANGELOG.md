@@ -6,7 +6,8 @@ Not tried in the game yet.
 
 - The elytra is not drawn on a player who wears an Essential wings cosmetic ("Wings replace the elytra").
 - Elytra Contrails starts its trails at the moving tips of the Essential wings ("Trails from the wing tips").
-- New hooks: the game's elytra layer, Elytra Contrails' wing tip search and Essential's `ModelInstance.render`. All are optional; without one of them that part stays as it was.
+- Wings with two pairs leave four trails, one from the tip of each wing ("Four trails for double wings"). On both sides of the player they start at the same corner: where two corners reach equally far, the upper one counts. Until now it could be the upper one on the left and the lower one on the right.
+- New hooks: the game's elytra layer, Elytra Contrails' wing tip search, Essential's `ModelInstance.render` and, for wings with two pairs, `Bone.render`. All are optional; without one of them that part stays as it was.
 
 ## 1.0.0
 

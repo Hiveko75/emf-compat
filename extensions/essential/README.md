@@ -18,7 +18,9 @@ The addon only acts during Essential's player layer submission, when the render 
 
 Essential draws its wings and the game draws the elytra, both on the same back. While a wings cosmetic is shown on a player, the elytra is not drawn. This changes the look only: the elytra stays in its slot and flies as before.
 
-Elytra Contrails finds the wing tips by drawing the flying player a second time into a list of its own. The elytra stays in that draw, so the mod still decides by itself when a trail starts and ends. The addon measures the Essential wings in the same draw and gives the mod their tips: the outermost corner of the model on each side. That corner is followed through the wing's animation. If no tip is found, the trails stay where the tips of the elytra would be.
+Elytra Contrails finds the wing tips by drawing the flying player a second time into a list of its own. The elytra stays in that draw, so the mod still decides by itself when a trail starts and ends. The addon measures the Essential wings in the same draw and gives the mod their tips: the outermost corner of the model on each side. Of two corners that reach equally far, the upper one counts. That corner is followed through the wing's animation. If no tip is found, the trails stay where the tips of the elytra would be.
+
+Wings with two pairs, such as Essential's double angel, undead, warden and moth wings, get four trails, one from the tip of each wing. The addon finds the pairs in the bones of the model: on each side exactly two parts that begin near the body and reach about equally far, are built from a similar number of boxes and have their tips apart. If the two pairs are not separate bones, there are two trails.
 
 ## Settings
 
@@ -30,10 +32,11 @@ In the EMF Compat settings, under **Essential**:
 | Method | Restore pose | How the EMF pose is kept, see below |
 | Wings replace the elytra | On | Off draws the elytra together with Essential wings, as without this addon |
 | Trails from the wing tips | On | Off starts the trails where the tips of the elytra would be |
+| Four trails for double wings | On | Off gives all wings two trails, one on each side |
 
 **Restore pose** lets Essential run its setup, including emote handling, then restores the EMF pose before cosmetics are placed. **Skip setup** omits the second setup call. Try Restore pose if emotes or cosmetics look wrong.
 
-All of these respect the global EMF Compat switch. The two wings options apply to every player you see, not only to yourself. On startup, the addon copies the previous `essential.cosmetics` setting to `essential.enabled` if the new key is unset.
+All of these respect the global EMF Compat switch. The wings options apply to every player you see, not only to yourself. On startup, the addon copies the previous `essential.cosmetics` setting to `essential.enabled` if the new key is unset.
 
 ## Requirements
 
