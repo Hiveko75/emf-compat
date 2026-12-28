@@ -17,11 +17,16 @@ public final class ShoulderCamera {
         return player != null && (atControls(player)
                 || strm.touchnmotion.stages.BodyStages.seatBody(player.getUUID()));
     }
-    /** Camera orientation is the rendered world view; Sable's entity view uses a tick-space pose. */
+    /** Direction used by seated head tracking. Older targets keep the original camera handling. */
     public static net.minecraft.world.phys.Vec3 worldView(net.minecraft.client.player.AbstractClientPlayer player) {
+        // On the 26.4 port a seated head follows the player even when the camera orbits independently.
+        //? if motion_port {
+        /*return player.getViewVector(strm.touchnmotion.platform.Platform.partialTick(false));
+        *///?} else {
         var mc = Minecraft.getInstance();
         if (player != mc.player || mc.getCameraEntity() != player) return player.getViewVector(strm.touchnmotion.platform.Platform.partialTick(false));
         var view = strm.touchnmotion.platform.Platform.cameraForward();
         return mc.options.getCameraType().isMirrored() ? view.reverse() : view;
+        //?}
     }
 }

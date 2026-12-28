@@ -130,6 +130,11 @@ ext.node = { ->
     if (values == null) {
         throw new GradleException("No Touch'n Motion values for node ${project.name} in versions.gradle")
     }
+    // Only the 26.4 port supplies the state-link mixin. Use the existing resource filter on older nodes.
+    values = values + [motionPort: project.name == '26.4-fabric']
+    if (values.loader == 'fabric' && values.span == 'modern' && !values.motionPort) {
+        values = values + [dropMixins: (values.dropMixins ?: []) + ['fabric.modern.LivingStateLinkMixin']]
+    }
     return tnm + values
 }
 
@@ -138,5 +143,6 @@ ext.node = { ->
 // throughout instead of a condition at every use.
 ext.tnmStonecutter = { values ->
     stonecutter.constants.match(values.loader, 'fabric', 'neoforge', 'forge')
+    stonecutter.constants.match(values.motionPort ? 'motion_port' : 'regular_motion', 'motion_port', 'regular_motion')
     apply from: rootProject.file('extensions/touch_n_motion/renames.gradle')
 }

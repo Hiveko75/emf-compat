@@ -28,6 +28,10 @@ base {
 
 ext.tnmStonecutter(n)
 
+if (n.motionPort) {
+    sourceSets.main.java.srcDir new File(n.root, 'platform/fabric-26.4/java')
+}
+
 // The other loaders' own parts are not this build's, nor those of the other span of versions.
 sourceSets.main.java.exclude '**/neoforge/**', '**/forge/**', n.span == 'modern' ? '**/legacy/**' : '**/modern/**'
 (n.dropMixins ?: []).each { sourceSets.main.java.exclude "**/mixin/${it.replace('.', '/')}.java" }

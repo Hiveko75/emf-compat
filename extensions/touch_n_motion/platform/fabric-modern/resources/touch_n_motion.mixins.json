@@ -8,6 +8,7 @@
   ],
   "client": [
     "modern.StateEntityMixin",
+    "fabric.modern.LivingStateLinkMixin",
     "modern.SwingQuietMixin",
     "modern.SwingHandMixin",
     "modern.ModelSpaceMixin",

@@ -20,6 +20,9 @@ public class TouchNMotionFabricClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        //? if motion_port {
+        /*MotionStartup.init();
+        *///?}
         ClientInit.run();
         HorseSync.registerHook();
         ClientPlayNetworking.registerGlobalReceiver(HandsState.TYPE, (state, context) -> ClientHands.receive(state));

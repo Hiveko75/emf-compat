@@ -24,6 +24,7 @@ public class EMFCompatCoreFabric implements ClientModInitializer {
     public void onInitializeClient() {
         // EMF calls this back once per entity render, right after the pack animation.
         EMFCompatAnimationHook.register();
+        PosePreload.init();
         BodyStates.registerVariables();
         EMFCompatConfig.init(FabricLoader.getInstance().getConfigDir().resolve("emf_compat.json").toFile());
         // Core tab, shown first and selected by default. Addons register their own sections.

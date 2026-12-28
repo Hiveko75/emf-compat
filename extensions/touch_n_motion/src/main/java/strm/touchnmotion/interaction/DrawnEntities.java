@@ -17,6 +17,13 @@ public final class DrawnEntities {
     }
 
     public static void filled(Object state, LivingEntity from) {
+        //? if motion_port {
+        /*if (strm.touchnmotion.fabric.MotionStartup.linksEnabled()
+                && state instanceof strm.touchnmotion.fabric.MotionStartup.Link link) {
+            link.tnm$bind(from);
+            return;
+        }
+        *///?}
         BY_STATE.put(state, from);
     }
 
@@ -30,7 +37,13 @@ public final class DrawnEntities {
 
     /** The entity {@code state} was last filled from; {@code null} if none, or gone from the world. */
     public static LivingEntity of(Object state) {
+        //? if motion_port {
+        /*LivingEntity entity = strm.touchnmotion.fabric.MotionStartup.linksEnabled()
+                && state instanceof strm.touchnmotion.fabric.MotionStartup.Link link
+                ? link.tnm$lookup() : BY_STATE.get(state);
+        *///?} else {
         LivingEntity entity = BY_STATE.get(state);
+        //?}
         return entity == null || entity.isRemoved() ? null : entity;
     }
 }
