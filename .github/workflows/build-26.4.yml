@@ -4,6 +4,11 @@ name: Build 26.4 port (Core, NEA, Essential, Touch'n Motion; Fabric)
 
 on:
   workflow_dispatch:
+    inputs:
+      replace:
+        description: Replace the release if this tag already has one
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -62,14 +67,19 @@ jobs:
           path: ports/26.4/out/*.jar
           retention-days: 14
 
-      # Publishes the jars as a pre-release of this fork, tagged with hiveko_release from ports/26.4/gradle.properties,
-      # unless that release already exists.
+      # Publishes the jars as a pre-release of this fork, tagged with hiveko_release from ports/26.4/gradle.properties.
+      # If that release already exists it is left alone, unless "replace" is ticked: then it is rebuilt under the
+      # same tag (a tag that was never on Modrinth is replaced in place, not followed by a new one).
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG=$(grep '^hiveko_release=' gradle.properties | cut -d= -f2)
           [ -n "$TAG" ] || exit 0
-          if gh release view "$TAG" >/dev/null 2>&1; then echo "release $TAG exists"; exit 0; fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [ "${{ inputs.replace }}" != "true" ]; then echo "release $TAG exists"; exit 0; fi
+            gh release delete "$TAG" --yes --cleanup-tag
+            sleep 5
+          fi
           gh release create "$TAG" out/*.jar --target "$GITHUB_SHA" --prerelease \
             --title "EMF Compat: Core, NEA, Essential and Touch'n Motion for Minecraft 26.4 (unofficial port, ${TAG##*-})" --notes-file release-notes.md
