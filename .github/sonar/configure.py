@@ -26,6 +26,8 @@ def source_roots():
 # Shared sources are compiled by each consumer. Index once using a real
 # consumer's classpath, with its matching coverage report when available.
 CONSUMERS = {
+    "extensions/nea/shared": "extensions/nea/neoforge/1.21.1",
+    "extensions/watut/shared": "extensions/watut/neoforge/1.21.1",
     "core/shared": "core/fabric/26.4",
     "extensions/takeaseat/shared": "extensions/takeaseat/neoforge/1.21.1",
     "extensions/takeaseat/fabric/shared": "extensions/takeaseat/fabric/26.2",
@@ -59,6 +61,10 @@ def bytecode(folder):
 
 
 REQUIRED_SOURCES = {
+    "extensions/nea/shared": {"AnimationSelection.java"},
+    "extensions/nea/neoforge/1.21.1": {"AnimationSelection.java"},
+    "extensions/watut/shared": {"WatutCompat.java"},
+    "extensions/watut/neoforge/1.21.1": {"WatutCompat.java"},
     "extensions/takeaseat/shared": {"SeatCapture.java"},
     "extensions/takeaseat/neoforge/1.21.1": {"SeatCapture.java"},
     "core/shared": {"BodyStates.java", "ConfigRegistry.java", "PoseSources.java", "CrouchCapture.java",
@@ -71,6 +77,7 @@ REQUIRED_SOURCES = {
         "CannonMotion.java", "CuriosAccess.java", "BoardPicture.java", "TrainAccess.java",
         "WheelReading.java", "LeverAccess.java", "ThrottleEffort.java", "MenuChanges.java", "PlantGesture.java", "PlantReach.java",
         "PartInertia.java", "InertiaFrame.java", "CanopyExtent.java",
+        "CockpitContact.java", "MountGeometry.java", "HandTarget.java",
         "SableAccess.java", "RopeAccess.java", "SubLevels.java", "AeronauticRopes.java",
         "PoseInertia.java", "PhysicsAssembler.java", "ClientWorld.java", "WheelAnchor.java", "CitadelParts.java",
     },
@@ -104,7 +111,8 @@ def coverage(folder):
     elif not folder.startswith("core/") and base not in (
             Path("extensions/gliders/fabric/26.2"), Path("extensions/equipments/neoforge/1.21.1"),
             Path("extensions/parcool/neoforge/1.21.1"), Path("extensions/hackers_and_slashers/neoforge/1.21.1"),
-            Path("extensions/takeaseat/neoforge/1.21.1")):
+            Path("extensions/takeaseat/neoforge/1.21.1"), Path("extensions/nea/neoforge/1.21.1"),
+            Path("extensions/watut/neoforge/1.21.1")):
         return None
     report = base / "build/reports/sonar-jacoco.xml"
     data = ET.parse(report)

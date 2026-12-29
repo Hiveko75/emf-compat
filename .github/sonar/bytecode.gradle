@@ -5,7 +5,7 @@ gradle.beforeProject { p ->
         def core = p.name.startsWith('core-')
         def covered = core || p.name.startsWith('essential-') || p.name in ['gliders-fabric-26.2',
                 'equipments-neoforge-1.21.1', 'parcool-neoforge-1.21.1', 'hackers-and-slashers-neoforge-1.21.1',
-                'takeaseat-neoforge-1.21.1'] ||
+                'takeaseat-neoforge-1.21.1', 'nea-neoforge-1.21.1', 'watut-neoforge-1.21.1'] ||
                 (p.path == ':touch-n-motion:1.21.1-neoforge' && p.rootProject.name != 'emf-compat-26.4')
         if (covered) {
             p.pluginManager.apply('jacoco')
