@@ -91,6 +91,19 @@ class PublisherTest(unittest.TestCase):
                 "game_version": "1.21.1", "file": "mod.jar", "changelog": "CHANGELOG.md",
                 "dependencies": []}
 
+    def test_filters_never_select_unpublished_or_wrong_loader_builds(self):
+        chosen = self.module("chosen", "target")
+        others = [self.module("other", "other"), dict(chosen, publish=False),
+                  dict(chosen, loader="forge"), dict(chosen, game_version="26.3")]
+        filters = ["--only", "chosen", "--loader", "fabric", "--mc", "1.21.1"]
+        status, _, lookup = self.run_publisher(others, filters)
+        self.assertEqual(1, status)
+        lookup.assert_not_called()
+        status, output, lookup = self.run_publisher([chosen, *others], [*filters, "--show-payload"])
+        self.assertEqual(0, status)
+        lookup.assert_called_once_with("target", ANY)
+        self.assertIn('"project_id": "target"', output)
+
     def test_curseforge_only_selection_never_contacts_modrinth_even_with_upload(self):
         status, output, lookup = self.run_publisher([self.module("cf_only", None)], ["--upload"])
         self.assertEqual(status, 0)

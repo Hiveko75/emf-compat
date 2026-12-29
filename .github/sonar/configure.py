@@ -63,7 +63,8 @@ def coverage(folder):
         base /= "26.4"
     elif folder == "extensions/touch_n_motion":
         base /= "versions/1.21.1-neoforge"
-    elif not folder.startswith("core/") and base != Path("extensions/gliders/fabric/26.2"):
+    elif not folder.startswith("core/") and base not in (
+            Path("extensions/gliders/fabric/26.2"), Path("extensions/equipments/neoforge/1.21.1")):
         return None
     report = base / "build/reports/sonar-jacoco.xml"
     counter = ET.parse(report).find("./counter[@type='LINE']")

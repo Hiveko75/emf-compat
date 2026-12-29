@@ -229,6 +229,18 @@ def selection_ready(site, use, tokens, notes):
     return True
 
 
+def edit_token(ch, site, tokens, use, notes):
+    if ch in (curses.KEY_BACKSPACE, "\x7f", "\b"):
+        tokens[site] = tokens[site][:-1]
+    elif ch == "\x15":
+        tokens[site], use[site] = "", False
+        notes[site] = ("", 2)
+    elif isinstance(ch, str) and ch.isprintable() and not ch.isspace():
+        tokens[site] += ch
+        use[site] = True
+        notes[site] = ("", 2)
+
+
 def login(win) -> dict[str, str] | None:
     """Tokens of the sites to publish to, checked; None if the user left."""
     tokens = {s: keychain_read(s) for s in SITES}
@@ -263,15 +275,8 @@ def login(win) -> dict[str, str] | None:
             if ok is not None:
                 return ok
             curses.curs_set(1)
-        elif ch in (curses.KEY_BACKSPACE, "\x7f", "\b"):
-            tokens[site] = tokens[site][:-1]
-        elif ch == "\x15":
-            tokens[site], use[site] = "", False
-            notes[site] = ("", 2)
-        elif isinstance(ch, str) and ch.isprintable() and not ch.isspace():
-            tokens[site] += ch
-            use[site] = True
-            notes[site] = ("", 2)
+        else:
+            edit_token(ch, site, tokens, use, notes)
 
 
 # --- 2. state ---------------------------------------------------------------------------------

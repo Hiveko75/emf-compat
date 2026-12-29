@@ -153,6 +153,15 @@ def upload_plan(planned, token):
     return 0
 
 
+def selected_modules(args):
+    data = json.loads(MAP.read_text(encoding="utf-8"))
+    mods = [m for m in data["modules"] if m["publish"]]
+    for key, value in (("addon", args.only), ("loader", args.loader), ("game_version", args.mc)):
+        if value:
+            mods = [m for m in mods if m[key] == value]
+    return mods
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--upload", action="store_true", help="actually upload (needs MODRINTH_TOKEN)")
@@ -162,11 +171,7 @@ def main() -> int:
     ap.add_argument("--show-payload", action="store_true", help="print the JSON of every version")
     args = ap.parse_args()
 
-    data = json.loads(MAP.read_text(encoding="utf-8"))
-    mods = [m for m in data["modules"] if m["publish"]]
-    for key, value in (("addon", args.only), ("loader", args.loader), ("game_version", args.mc)):
-        if value:
-            mods = [m for m in mods if m[key] == value]
+    mods = selected_modules(args)
     if not mods:
         print("nothing matches the filters")
         return 1
