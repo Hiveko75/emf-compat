@@ -207,18 +207,7 @@ final class WingPairs {
             wing.tip = -1;
             wing.reach = 0;
         }
-        float most = 0;
-        int far = -1;
-        for (int i = 0; i < count; i++) {
-            if (!WingTips.nearPlayer(xyz, (start + i) * 3)) continue;
-            float x = WingTips.sideways(back, xyz, start + i);
-            if (!wing.isLeft) x = -x;
-            if (x > 0 && WingTips.farther(back, xyz, x, start + i, most, far < 0 ? -1 : start + far)) {
-                most = Math.max(most, x);
-                far = i;
-            }
-        }
-        if (far >= 0 && (wing.tip < 0 || most > wing.reach + WingTips.CLEARLY)) wing.tip = far;
+        updateTip(wing, xyz, start, count);
         if (wing.tip < 0) {
             wing.corners = -1;
             return -1;
@@ -226,5 +215,20 @@ final class WingPairs {
         float now = WingTips.sideways(back, xyz, start + wing.tip);
         wing.reach = Math.max(wing.reach, wing.isLeft ? now : -now);
         return start + wing.tip;
+    }
+
+    private void updateTip(Wing wing, float[] xyz, int start, int count) {
+        float most = 0;
+        int far = -1;
+        for (int i = 0; i < count; i++) {
+            if (!WingTips.nearPlayer(xyz, (start + i) * 3)) continue;
+            float x = WingTips.sideways(back, xyz, start + i);
+            if (!wing.isLeft) x = -x;
+            if (x > 0 && Float.isFinite(x) && WingTips.farther(back, xyz, x, start + i, most, far < 0 ? -1 : start + far)) {
+                most = Math.max(most, x);
+                far = i;
+            }
+        }
+        if (far >= 0 && (wing.tip < 0 || most > wing.reach + WingTips.CLEARLY)) wing.tip = far;
     }
 }

@@ -138,6 +138,58 @@ class WingTipsTest {
     }
 
     @Test
+    void aHiddenRightTipResetsBothSidesAndAValidFrameRecovers() {
+        var tips = new WingTips();
+        var box = new Matrix4f();
+        float[] frame = {1, 0, 0, -1, 0, 0, .8f, 0, 0, -.8f, 0, 0};
+        tips.look(model, frame, 4, box);
+        assertEquals(1, tips.right());
+        frame[4] = Float.NaN;
+        tips.look(model, frame, 4, box);
+        assertEquals(0, tips.left());
+        assertEquals(3, tips.right());
+        tips.look(model, frame, 4, new Matrix4f().zero());
+        assertEquals(-1, tips.left());
+        assertEquals(-1, tips.right());
+        frame[4] = 0;
+        tips.look(model, frame, 4, box);
+        assertEquals(0, tips.left());
+        assertEquals(1, tips.right());
+    }
+
+    @Test
+    void aRightOnlyFoldCanSpreadWithoutStealingTheTip() {
+        var tips = new WingTips();
+        var box = new Matrix4f();
+        tips.look(model, new float[]{-1,0,0, 0,0,0}, 2, box);
+        assertEquals(-1, tips.left());
+        assertEquals(0, tips.right());
+        tips.look(model, new float[]{1,0,0, .1f,0,0}, 2, box);
+        assertEquals(-1, tips.left());
+        assertEquals(0, tips.right());
+        tips.look(model, new float[]{1,0,0, -1,0,0}, 2, box);
+        assertEquals(0, tips.left());
+        assertEquals(1, tips.right());
+    }
+
+    @Test
+    void thresholdAndEqualReachPreferUpperCorners() {
+        var tips = new WingTips();
+        var box = new Matrix4f();
+        float r = WingTips.LEAST_REACH;
+        tips.look(model, new float[]{r,1,0, -r,1,0, r,-1,0, -r,-1,0}, 4, box);
+        assertEquals(2, tips.left());
+        assertEquals(3, tips.right());
+        float edge = r + WingTips.CLEARLY;
+        tips.look(model, new float[]{edge,1,0, -edge,1,0, r,-1,0, -r,-1,0}, 4, box);
+        assertEquals(2, tips.left());
+        assertEquals(3, tips.right());
+        tips.look(model, new float[]{edge+.01f,1,0, -edge-.01f,1,0, r,-1,0, -r,-1,0}, 4, box);
+        assertEquals(0, tips.left());
+        assertEquals(1, tips.right());
+    }
+
+    @Test
     void ignoresInfiniteOutliers() {
         var tips = new WingTips();
         tips.look(model, new float[]{Float.POSITIVE_INFINITY, 0, 0, .8f, 0, 0, -.8f, 0, 0}, 3, new Matrix4f());

@@ -10,6 +10,18 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ArmChannelTest {
     @Test
+    void equalPriorityNamesHaveDeterministicOrderAndIndependentSlots() {
+        var first = new PoseSnapshot(new ModelPart(List.of(), Map.of()));
+        var second = new PoseSnapshot(new ModelPart(List.of(), Map.of()));
+        var previous = new SavedPoses(first, first);
+        var incoming = new SavedPoses(null, second, Map.of("head", first));
+        var result = PoseSources.merge(null, Map.of("z", incoming, "a", previous));
+        assertSame(first, result.leftArm());
+        assertSame(second, result.rightArm());
+        assertSame(first, result.parts().get("head"));
+    }
+
+    @Test
     void actionWinsBothChannelsWithoutDroppingTheLegs() {
         var arm = new PoseSnapshot(new ModelPart(List.of(), Map.of()));
         var leg = new PoseSnapshot(new ModelPart(List.of(), Map.of()));

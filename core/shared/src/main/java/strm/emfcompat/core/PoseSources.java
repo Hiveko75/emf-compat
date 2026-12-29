@@ -53,43 +53,15 @@ final class PoseSources {
         PoseSnapshot rightArm = null;
         Vector3f bodyBase = null;
 
-        // A named action wins ties with the default, but a seat below zero does not.
-        Collection<Map.Entry<String, SavedPoses>> ordered;
-        if (sources.size() > 1 || defaultPoses != null) {
-            List<Map.Entry<String, SavedPoses>> list = new ArrayList<>(sources.entrySet());
-            list.sort(Comparator
-                    .comparingInt((Map.Entry<String, SavedPoses> e) -> priorityOf(e.getKey()))
-                    .thenComparing(Map.Entry::getKey));
-            if (defaultPoses != null) {
-                int index = 0;
-                while (index < list.size() && priorityOf(list.get(index).getKey()) < 0) index++;
-                list.add(index, Map.entry(DEFAULT_SOURCE, defaultPoses));
-            }
-            ordered = list;
-        } else {
-            ordered = sources.entrySet();
-        }
-
-        for (Map.Entry<String, SavedPoses> entry : ordered) {
+        for (Map.Entry<String, SavedPoses> entry : ordered(defaultPoses, sources)) {
             SavedPoses poses = entry.getValue();
             Map<String, PoseSnapshot> sp = poses.parts();
             if (sp != null) {
                 parts.putAll(sp);
             }
 
-            // Arms: whichever channel this source used wins and clears the other channel.
-            if (sp != null && sp.containsKey("left_arm")) {
-                leftArm = null;                       // parts channel wins for the left arm
-            } else if (poses.leftArm() != null) {
-                leftArm = poses.leftArm();            // slot channel wins
-                parts.remove("left_arm");
-            }
-            if (sp != null && sp.containsKey("right_arm")) {
-                rightArm = null;
-            } else if (poses.rightArm() != null) {
-                rightArm = poses.rightArm();
-                parts.remove("right_arm");
-            }
+            leftArm = mergeArm("left_arm", leftArm, poses.leftArm(), sp, parts);
+            rightArm = mergeArm("right_arm", rightArm, poses.rightArm(), sp, parts);
 
             if (poses.bodyBase() != null) {
                 bodyBase = poses.bodyBase();
@@ -97,5 +69,26 @@ final class PoseSources {
         }
 
         return new SavedPoses(leftArm, rightArm, parts, bodyBase);
+    }
+
+    private static List<Map.Entry<String, SavedPoses>> ordered(SavedPoses defaults, Map<String, SavedPoses> sources) {
+        List<Map.Entry<String, SavedPoses>> entries = new ArrayList<>(sources.entrySet());
+        entries.sort(Comparator.comparingInt((Map.Entry<String, SavedPoses> entry) -> priorityOf(entry.getKey()))
+                .thenComparing(Map.Entry::getKey));
+        if (defaults != null) {
+            // A named action wins ties with the default, but a seat below zero does not.
+            int index = 0;
+            while (index < entries.size() && priorityOf(entries.get(index).getKey()) < 0) index++;
+            entries.add(index, Map.entry(DEFAULT_SOURCE, defaults));
+        }
+        return entries;
+    }
+
+    private static PoseSnapshot mergeArm(String name, PoseSnapshot previous, PoseSnapshot incoming,
+                                         Map<String, PoseSnapshot> supplied, Map<String, PoseSnapshot> merged) {
+        if (supplied != null && supplied.containsKey(name)) return null;
+        if (incoming == null) return previous;
+        merged.remove(name);
+        return incoming;
     }
 }

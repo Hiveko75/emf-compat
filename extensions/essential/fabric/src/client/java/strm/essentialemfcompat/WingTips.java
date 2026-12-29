@@ -30,11 +30,54 @@ final class WingTips {
     private WeakReference<Object> model = new WeakReference<>(null);
     private final Matrix4f back = new Matrix4f();
     private int corners = -1;
-    /** Number of the followed corner, -1 for a side without a wing. */
-    private int left = -1;
-    private int right = -1;
-    private float leftReach;
-    private float rightReach;
+    private final Side left = new Side(1);
+    private final Side right = new Side(-1);
+
+    /** One persistent tracker per side. Frame candidates do not allocate during a draw. */
+    private static final class Side {
+        final int sign;
+        int tip = -1;
+        float reach;
+        int candidate;
+        float maximum;
+
+        Side(int sign) {
+            this.sign = sign;
+        }
+
+        void forget() {
+            tip = -1;
+            reach = 0;
+        }
+
+        boolean hidden(float[] xyz) {
+            return tip >= 0 && !nearPlayer(xyz, tip * 3);
+        }
+
+        void begin() {
+            maximum = 0;
+            candidate = -1;
+        }
+
+        void consider(Matrix4f back, float[] xyz, float distance, int corner) {
+            if (farther(back, xyz, distance, corner, maximum, candidate)) {
+                maximum = Math.max(maximum, distance);
+                candidate = corner;
+            }
+        }
+
+        void track(Matrix4f back, float[] xyz, int other) {
+            if (candidate != other && maximum >= LEAST_REACH && (tip < 0 || maximum > reach + CLEARLY)) {
+                tip = candidate;
+            }
+            if (tip >= 0) reach = Math.max(reach, sign * sideways(back, xyz, tip));
+        }
+    }
+
+    private void reset() {
+        left.forget();
+        right.forget();
+    }
 
     /**
      * Looks at one frame.
@@ -49,52 +92,44 @@ final class WingTips {
         if (model.get() != shown || corners != count) {
             model = new WeakReference<>(shown);
             corners = count;
-            left = right = -1;
-            leftReach = rightReach = 0;
-        }
-        // A hidden corner can still be the remembered tip at the same vertex count.
-        if ((left >= 0 && !nearPlayer(xyz, left * 3)) || (right >= 0 && !nearPlayer(xyz, right * 3))) {
-            left = right = -1;
-            leftReach = rightReach = 0;
+            reset();
+        } else if (left.hidden(xyz) || right.hidden(xyz)) {
+            reset();
         }
         back.set(playerBox).invert();
         if (!back.isFinite()) {
-            left = right = -1;
-            leftReach = rightReach = 0;
+            reset();
             return;
         }
-        int farLeft = -1;
-        int farRight = -1;
-        float most = 0;
-        float least = 0;
-        for (int i = 0, at = 0; i < count; i++, at += 3) {
-            if (!nearPlayer(xyz, at)) continue;
-            // Only the sideways part: in the game's player model, the left side is +x.
-            float x = back.m00() * xyz[at] + back.m10() * xyz[at + 1] + back.m20() * xyz[at + 2] + back.m30();
+        scan(xyz, count);
+        followSpread(xyz);
+    }
+
+    private void scan(float[] xyz, int count) {
+        left.begin();
+        right.begin();
+        for (int i = 0; i < count; i++) {
+            if (!nearPlayer(xyz, i * 3)) continue;
+            float x = sideways(back, xyz, i);
             if (!Float.isFinite(x)) continue;
-            if (x > 0 && farther(back, xyz, x, i, most, farLeft)) {
-                most = Math.max(most, x);
-                farLeft = i;
-            } else if (x < 0 && farther(back, xyz, -x, i, -least, farRight)) {
-                least = Math.min(least, x);
-                farRight = i;
-            }
+            if (x > 0) left.consider(back, xyz, x, i);
+            else if (x < 0) right.consider(back, xyz, -x, i);
         }
-        // A beat can bring both tips to the same side. Do not steal the other wing's
-        // corner or learn a new maximum from a folded pose. Reacquire together on spread.
-        boolean spread = most >= LEAST_REACH && -least >= LEAST_REACH;
-        if (!spread && (left >= 0 || right >= 0)) return;
-        // Even a full crossing is possible. Model identity and vertex count reset the search.
-        if (left >= 0 && right >= 0 && (sideways(back, xyz, left) <= 0 || sideways(back, xyz, right) >= 0)) return;
-        if (spread && (left < 0 || right < 0)) {
-            left = right = -1;
-            leftReach = rightReach = 0;
-        }
-        if (farLeft != right && most >= LEAST_REACH && (left < 0 || most > leftReach + CLEARLY)) left = farLeft;
-        if (farRight != left && -least >= LEAST_REACH && (right < 0 || -least > rightReach + CLEARLY)) right = farRight;
-        // How far the followed corners themselves have been out, not the outermost corner of the frame.
-        if (left >= 0) leftReach = Math.max(leftReach, sideways(back, xyz, left));
-        if (right >= 0) rightReach = Math.max(rightReach, -sideways(back, xyz, right));
+    }
+
+    private void followSpread(float[] xyz) {
+        boolean spread = left.maximum >= LEAST_REACH && right.maximum >= LEAST_REACH;
+        // A folded pose can move both tips to one side. Preserve the learned pair until spread.
+        if (!spread && (left.tip >= 0 || right.tip >= 0)) return;
+        if (crossed(xyz)) return;
+        if (spread && (left.tip < 0 || right.tip < 0)) reset();
+        left.track(back, xyz, right.tip);
+        right.track(back, xyz, left.tip);
+    }
+
+    private boolean crossed(float[] xyz) {
+        return left.tip >= 0 && right.tip >= 0
+                && (sideways(back, xyz, left.tip) <= 0 || sideways(back, xyz, right.tip) >= 0);
     }
 
     /** Up and down in the player model's space, up is negative. */
@@ -123,10 +158,10 @@ final class WingTips {
     }
 
     int left() {
-        return left;
+        return left.tip;
     }
 
     int right() {
-        return right;
+        return right.tip;
     }
 }

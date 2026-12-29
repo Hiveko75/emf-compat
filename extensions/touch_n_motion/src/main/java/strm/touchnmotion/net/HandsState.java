@@ -18,9 +18,9 @@ import net.minecraft.resources.ResourceLocation;
  */
 public record HandsState(int sender, int flags, BlockPos block, int face, double hitX, double hitY, double hitZ, int entity,
                          BlockPos throttle, BlockPos typing, int key, int menu, int actions, int drive, BlockPos drivePos,
-                         BlockPos menuPos, HandsDetails details)
+                         BlockPos menuPos, HandsDetails details) implements HandInput
         //? if >=1.20.5
-        implements CustomPacketPayload
+        , CustomPacketPayload
 {
     public static final int USE = 1, ATTACK = 2, BLOCK = 4, ENTITY = 8, HOLD = 16, THROTTLE = 32, TYPING = 64, DRIVE = 128, GROUND = 256;
     //? if >=1.20.5 {
@@ -90,11 +90,7 @@ public record HandsState(int sender, int flags, BlockPos block, int face, double
 
     /** Only movement of the hit point waits its turn; all control identities change immediately. */
     public boolean sameInput(HandsState b, boolean includeHit) {
-        if (!java.util.Objects.equals(this.drivePos(), b.drivePos()) || !this.details().equals(b.details()) || this.flags() != b.flags() || this.entity() != b.entity() || this.key() != b.key() || this.drive() != b.drive() || this.menu() != b.menu() || !java.util.Objects.equals(this.menuPos(), b.menuPos()) || this.actions() != b.actions()
-                || !java.util.Objects.equals(this.block(), b.block()) || !java.util.Objects.equals(this.throttle(), b.throttle())
-                || !java.util.Objects.equals(this.typing(), b.typing())) return false;
-        // The spot looked at on one and the same block is the only thing that waits its turn.
-        return !includeHit || this.face() == b.face() && this.hitX() == b.hitX() && this.hitY() == b.hitY() && this.hitZ() == b.hitZ();
+        return HandInput.sameControls(this, b) && (!includeHit || HandInput.sameHit(this, b));
     }
 
     public boolean has(int flag) {

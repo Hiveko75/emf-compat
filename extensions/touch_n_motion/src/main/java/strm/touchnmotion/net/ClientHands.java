@@ -102,8 +102,8 @@ public final class ClientHands {
         menuChanged();
         HandsState now = capture(mc, player);
         sentAgo++;
-        boolean looked = !now.sameInput(sent, true), changed = !now.sameInput(sent, false);
-        if (changed || looked && sentAgo >= LOOK_TICKS || sentAgo >= AGAIN_TICKS) {
+        boolean changed = !now.sameInput(sent, false);
+        if (HandInput.due(changed, now, sent, sentAgo, LOOK_TICKS, AGAIN_TICKS)) {
             Platform.sendToServer(now);
             if (changed && DebugLog.decisions())
                 LOGGER.info("[Hands] sent flags={} block={} entity={} menu={}", now.flags(), now.block(), now.entity(), now.menu());
