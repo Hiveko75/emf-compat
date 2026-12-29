@@ -59,6 +59,7 @@ jobs:
           python -m coverage run -m unittest discover -s .github/sonar
           python -m coverage run .github/sonar/configure.py
           python -m coverage combine
-          python -m coverage xml -o coverage.xml
+          # Reject empty Python measurements before the combined Sonar analysis.
+          python -m coverage xml --fail-under=1 -o coverage.xml
       - uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
       - uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
