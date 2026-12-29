@@ -57,6 +57,20 @@ class AnalysisConfigurationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "CosmeticCatalog.java"):
             configure.verify_sources("extensions/essential/fabric", root)
 
+    def test_adapter_tests_alone_cannot_cover_game_fallbacks(self):
+        folder = "extensions/touch_n_motion"
+        fallbacks = {"SubLevels.java", "AeronauticRopes.java"}
+        required = configure.REQUIRED_SOURCES[folder]
+        self.assertTrue(fallbacks | {"SableAccess.java", "RopeAccess.java"} <= required)
+        report = configure.ET.Element("report")
+        for name in required - fallbacks:
+            source = configure.ET.SubElement(report, "sourcefile", name=name)
+            configure.ET.SubElement(source, "counter", type="LINE", covered="1")
+        with self.assertRaises(ValueError) as error:
+            configure.verify_sources(folder, report)
+        for name in fallbacks:
+            self.assertIn(name, str(error.exception))
+
     def test_python_sources_are_not_tests(self):
         tests = configure.python_tests().split(",")
         self.assertIn("tools/publish/test_selection.py", tests)
