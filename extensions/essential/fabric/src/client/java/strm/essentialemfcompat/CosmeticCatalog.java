@@ -1,8 +1,8 @@
 package strm.essentialemfcompat;
 
 import com.google.gson.GsonBuilder;
-import net.fabricmc.api.client.command.v2.ClientCommandRegistrationCallback;
-import net.fabricmc.api.client.command.v2.FabricClientCommandSource;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
 import org.slf4j.LoggerFactory;
