@@ -26,7 +26,11 @@ gradle.beforeProject { p ->
                 p.tasks.named('test') {
                     useJUnitPlatform()
                     jacoco.includes = ['strm.*']
-                    testLogging.events 'failed', 'skipped'
+                    testLogging {
+                        events 'failed', 'skipped'
+                        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                        showCauses = true
+                    }
                 }
                 p.tasks.named('jacocoTestReport') {
                     dependsOn p.tasks.named('test')
