@@ -58,9 +58,13 @@ def bytecode(folder):
 
 
 REQUIRED_SOURCES = {
-    "core/shared": {"BodyStates.java", "ConfigRegistry.java", "PoseSources.java"},
+    "core/shared": {"BodyStates.java", "ConfigRegistry.java", "PoseSources.java", "CrouchCapture.java"},
     "extensions/essential/fabric": {"WingTips.java", "WingPairs.java", "CosmeticCatalog.java"},
-    "extensions/touch_n_motion": {"HandInput.java", "ModAccess.java", "CanopySearch.java", "CannonMethods.java"},
+    "extensions/touch_n_motion": {
+        "HandInput.java", "ModAccess.java", "CanopySearch.java", "CannonMethods.java",
+        "ModBinding.java", "SimControls.java", "ShadowPass.java", "PlayerApis.java",
+        "CannonMotion.java", "CuriosAccess.java", "BoardPicture.java", "TrainAccess.java",
+    },
     "extensions/equipments/neoforge/1.21.1": {"TextureLayout.java"},
 }
 
