@@ -64,8 +64,10 @@ REQUIRED_SOURCES = {
         "HandInput.java", "ModAccess.java", "CanopySearch.java", "CannonMethods.java",
         "ModBinding.java", "SimControls.java", "ShadowPass.java", "PlayerApis.java",
         "CannonMotion.java", "CuriosAccess.java", "BoardPicture.java", "TrainAccess.java",
+        "WheelReading.java", "LeverAccess.java", "ThrottleEffort.java", "MenuChanges.java", "PlantGesture.java",
     },
-    "extensions/equipments/neoforge/1.21.1": {"TextureLayout.java"},
+    "extensions/equipments/neoforge/1.21.1": {"TextureLayout.java", "ShellPart.java"},
+    "extensions/parcool/neoforge/1.21.1": {"ActionAccess.java", "CarryAccess.java"},
 }
 
 
@@ -91,7 +93,8 @@ def coverage(folder):
     elif folder == "extensions/touch_n_motion":
         base /= "versions/1.21.1-neoforge"
     elif not folder.startswith("core/") and base not in (
-            Path("extensions/gliders/fabric/26.2"), Path("extensions/equipments/neoforge/1.21.1")):
+            Path("extensions/gliders/fabric/26.2"), Path("extensions/equipments/neoforge/1.21.1"),
+            Path("extensions/parcool/neoforge/1.21.1")):
         return None
     report = base / "build/reports/sonar-jacoco.xml"
     data = ET.parse(report)
