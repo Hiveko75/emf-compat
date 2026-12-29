@@ -59,12 +59,23 @@ class CanopySearchTest {
     @Test
     void blockedOrAbsentRimFallsBackToReachableTopOnly() {
         for (double min : new double[]{.1, -.1}) {
-            var search = search(null);
             var box = new Bounds(min, 0, -.2, 1, .45, .2);
+            var first = search(null);
+            first.consider(box, false, 0, 1, .05);
+            var point = first.best().point();
+            assertSame(box, first.best().box());
+            assertEquals(1, point.distance(FROM), 1e-8);
+            assertEquals(.4, point.y, 1e-8);
+            assertTrue(box.contains(point.x, point.z));
+            assertFalse(BODY.contains(point.x, point.z));
+            assertTrue(point.x >= .05 && point.z >= -.1);
+
+            var search = search(new Vector3d(.8, .4, 0));
             search.consider(box, false, 0, 1, .05);
             assertSame(box, search.best().box());
             assertEquals(.8, search.best().point().x, 1e-8);
             assertEquals(.4, search.best().point().y, 1e-8);
+            assertEquals(0, search.best().point().z, 1e-8);
         }
         var search = search(null);
         search.consider(new Bounds(-1, 0, -.2, -.4, .45, .2), false, 0, 1, .05);

@@ -1,6 +1,5 @@
 package strm.emfcompat.core;
 
-import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import traben.entity_model_features.EMFAnimationApi;
 import traben.entity_model_features.utils.EMFEntity;
@@ -8,6 +7,7 @@ import traben.entity_model_features.utils.EMFEntity;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -25,7 +25,6 @@ import java.util.function.Supplier;
  * not break where the mod setting it is missing; it reads 0 there.</p>
  */
 public final class BodyStates {
-    private static final Logger LOGGER = LoggerFactory.getLogger("emf_compat");
 
     public enum Part {ARMS, TORSO, HEAD, LEGS}
 
@@ -37,11 +36,19 @@ public final class BodyStates {
     public static final String AIMING = "aiming";
 
     /** Every state packs can read, as {@code emfc_<name>}: the addons' and Touch'n Motion's. */
-    public static final String[] VARIABLES = {
+    private static final List<String> NAMES = List.of(
             CARRYING, HOLDING_GUN, AIMING,
             "tnm_reach", "tnm_hold", "tnm_lean", "tnm_gesture", "tnm_work", "tnm_ride",
             "tnm_right_arm", "tnm_left_arm", "tnm_head", "tnm_body", "tnm_catwalk",
-            "tnm_lean_x", "tnm_lean_z"};
+            "tnm_lean_x", "tnm_lean_z");
+
+    /** A compatibility snapshot for existing consumers. Registration uses the immutable names. */
+    @Deprecated
+    public static final String[] VARIABLES = NAMES.toArray(String[]::new);
+
+    public static List<String> variableNames() {
+        return NAMES;
+    }
 
     /** A state not set again for this long is over. */
     private static final long FRESH_NANOS = 500_000_000L;
@@ -50,7 +57,7 @@ public final class BodyStates {
     }
 
     private static final Map<UUID, Map<String, Entry>> STATES = new HashMap<>();
-    private static long purgedAt;
+    private static long purgedAt = System.nanoTime();
 
     private BodyStates() {
     }
@@ -103,13 +110,13 @@ public final class BodyStates {
 
     /** Called once from each loader's client init, before resources load: EMF knows the names from then on. */
     public static void registerVariables() {
-        for (String name : VARIABLES) {
+        for (String name : variableNames()) {
             try {
                 EMFAnimationApi.registerSingletonAnimationVariable("emf_compat_core", "emfc_" + name,
                         "EMF Compat state '" + name + "' of the entity being animated (0 when unset)",
                         (Supplier<Float>) () -> current(name));
             } catch (Throwable t) {
-                LOGGER.warn("[EMF Compat] could not register the EMF variable emfc_{}", name, t);
+                LoggerFactory.getLogger("emf_compat").warn("[EMF Compat] could not register the EMF variable emfc_{}", name, t);
                 return;
             }
         }
