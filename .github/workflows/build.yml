@@ -9,7 +9,7 @@ name: Build
 on:
   push:
     branches: [main, dev]
-    paths-ignore: ['**.md', 'tools/**', '.gitignore', '.mcp.json']
+    paths-ignore: ['**.md', 'tools/**', '.gitignore', '.mcp.json', '.github/sonar/**', '.github/workflows/sonar.yml']
   pull_request:
     branches: [main, dev]
     paths-ignore: ['**.md', 'tools/**', '.gitignore', '.mcp.json']
