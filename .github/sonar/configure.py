@@ -58,7 +58,8 @@ def bytecode(folder):
 
 
 REQUIRED_SOURCES = {
-    "core/shared": {"BodyStates.java", "ConfigRegistry.java", "PoseSources.java", "CrouchCapture.java"},
+    "core/shared": {"BodyStates.java", "ConfigRegistry.java", "PoseSources.java", "CrouchCapture.java",
+                    "PoseRestoration.java", "PoseInterpolator.java"},
     "extensions/essential/fabric": {"WingTips.java", "WingPairs.java", "CosmeticCatalog.java"},
     "extensions/touch_n_motion": {
         "HandInput.java", "ModAccess.java", "CanopySearch.java", "CannonMethods.java",

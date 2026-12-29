@@ -14,13 +14,17 @@ gradle.beforeProject { p ->
                     def shared = new File(p.projectDir, '../../neoforge/1.21.1/src/test/java')
                     p.sourceSets.test.java.srcDir(shared)
                     p.sourceSets.test.java.include('**/PoseRegressionTest.java', '**/ArmChannelTest.java', '**/ConfigRegistryTest.java', '**/BodyStatesTest.java',
-                            '**/CrouchCaptureTest.java')
+                            '**/CrouchCaptureTest.java', '**/PoseRestorationTest.java', '**/PoseTransitionTest.java')
                     p.dependencies.add('testImplementation', 'org.junit.jupiter:junit-jupiter:5.10.2')
                     p.dependencies.add('testImplementation', 'org.joml:joml:1.10.5')
                     p.dependencies.add('testRuntimeOnly', 'org.junit.platform:junit-platform-launcher')
                     if (client != null) {
                         p.sourceSets.test.compileClasspath += client.output + client.compileClasspath
                         p.sourceSets.test.runtimeClasspath += client.output + client.runtimeClasspath
+                    } else if (p.name == 'core-forge-1.20.1') {
+                        // Legacy ModDev does not put Minecraft model types on the test classpath.
+                        p.sourceSets.test.compileClasspath += p.sourceSets.main.compileClasspath
+                        p.sourceSets.test.runtimeClasspath += p.sourceSets.main.compileClasspath
                     }
                 }
                 p.tasks.named('test') {
