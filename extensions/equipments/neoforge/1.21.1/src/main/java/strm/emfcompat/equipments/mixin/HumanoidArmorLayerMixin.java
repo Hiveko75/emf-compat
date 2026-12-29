@@ -24,7 +24,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import strm.emfcompat.equipments.ArmorFallback;
 import strm.emfcompat.equipments.EquipmentsEMFCompat;
-import strm.emfcompat.equipments.TextureSizes;
 import strm.emfcompat.equipments.compat.NoMansLandWear;
 import traben.entity_model_features.models.parts.EMFModelPart;
 
@@ -64,6 +63,6 @@ public abstract class HumanoidArmorLayerMixin {
         if (layout == null) return;
         SpriteContents sprite = armorTrimAtlas.getSprite(inner ? trim.innerTexture(material) : trim.outerTexture(material)).contents();
         if (sprite.name().equals(MissingTextureAtlasSprite.getLocation())) return;
-        if (!TextureSizes.sameShape(new int[]{sprite.width(), sprite.height()}, layout)) ci.cancel();
+        if ((long) sprite.width() * layout[1] != (long) sprite.height() * layout[0]) ci.cancel();
     }
 }

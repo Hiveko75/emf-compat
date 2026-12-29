@@ -227,7 +227,6 @@ public final class PlantReach implements InteractionProvider {
     /** A plant broken or grown shows in the hands within this. */
     private static final long STALE_NANOS = 250_000_000L;
     private record Reach(float[] aim, Vec3 point, AABB box) {}
-    private record Surface(Vec3 point, AABB box) {}
 
     private static Reach reach(AbstractClientPlayer player, Map<BlockPos, AABB> plants, IKFrame frame, Vector3f shoulder, float out, Vec3 previous) {
         Vector3f sidewaysWorld = frame.modelToWorld().transformDirection(new Vector3f(out, 0, 0));
@@ -261,24 +260,23 @@ public final class PlantReach implements InteractionProvider {
             IKResult result = OneBoneIK.solveXY(frame, shoulder, point, ARM, 0f, 0f);
             return result == null ? null : new Reach(new float[]{result.x(), result.y()}, point, null);
         }
-        Surface surface = nearest(player, plants, from, hanging, centre, side, ahead, lowest, highest, previous);
+        CanopySearch.Surface surface = nearest(player, plants, from, hanging, centre, side, ahead, lowest, highest, previous);
         if (surface == null) return null;
-        Vec3 best = surface.point;
+        Vec3 best = surface.point();
         if (best.distanceTo(from) > arm + 1e-6) return null;
         IKResult result = OneBoneIK.solveXY(frame, shoulder, best, ARM, 0f, 0f);
-        return result == null ? null : new Reach(new float[]{result.x(), result.y()}, best, surface.box);
+        return result == null ? null : new Reach(new float[]{result.x(), result.y()}, best, surface.box());
     }
 
     /**
      * The point on a plant's top nearest to where the hand hangs, on its side, ahead or beside but
      * not behind, and not under the body.
      */
-    private static Surface nearest(AbstractClientPlayer player, Map<BlockPos, AABB> plants, Vec3 from, Vec3 hanging, Vec3 centre,
+    private static CanopySearch.Surface nearest(AbstractClientPlayer player, Map<BlockPos, AABB> plants, Vec3 from, Vec3 hanging, Vec3 centre,
                                 Vec3 side, Vec3 ahead, double lowest, double highest, Vec3 previous) {
         AABB footprint = player.getBoundingBox().inflate(BODY_MARGIN, 0, BODY_MARGIN);
         BlockPos feet = BlockPos.containing(hanging);
-        Surface best = null;
-        double bestDistance = Double.MAX_VALUE;
+        CanopySearch search = new CanopySearch(from, hanging, centre, side, ahead, previous, footprint);
         for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-1, -1, -1), feet.offset(1, 1, 1))) {
             AABB box = plants.get(pos);
             if (box == null) continue;
@@ -286,66 +284,11 @@ public final class PlantReach implements InteractionProvider {
             // each seam between two of them and now and then was thrown ahead to the next.
             boolean whole = fills(pos, box);
             box = field(plants, pos, box);
-            // The point of the plant's top nearest the hand, no higher than the arm can bring it.
-            double y = Math.min(highest, box.maxY - INTO_TOP);
-            if (y < lowest || y < box.minY) continue;
-            // A straight arm cannot stop halfway down its length. Pick a real point
-            // on the canopy at arm length, rather than aiming through the nearby plant.
-            // Brush the nearest outside edge, sliding parallel to the walking player.
-            // Fixing canopy height first instead made the hand orbit each plant and trail behind.
-            var edge = CanopyContact.edge(from.x, from.y, from.z, from.distanceTo(hanging),
-                    box.minX, box.maxX, box.minY, Math.min(highest, box.maxY - INTO_TOP), box.minZ, box.maxZ);
-            List<CanopyContact.Point> contacts = List.of();
-            // A field's top is one surface: the hand lies on it an arm's length out to the side, and slides in over it
-            // as the walker comes nearer. Its rim was the rule here once, and left a strip beside the field - the
-            // shoulder all but over the rim - where the rim's place was under the body and the hand had nowhere to go.
-            if (whole) {
-                // No further out than a hand trailed through the ears is held: on the very top of ripe wheat the arms
-                // stood out from the body like wings. The hand goes that much into the crop instead.
-                double reach = from.distanceTo(hanging);
-                y = Math.max(box.minY, Math.min(y, from.y - reach * Math.cos(SPREAD)));
-                double flat = reach * reach - (from.y - y) * (from.y - y);
-                if (flat >= 0) {
-                    double px = from.x + side.x * Math.sqrt(flat), pz = from.z + side.z * Math.sqrt(flat);
-                    if (px > box.minX && px < box.maxX && pz > box.minZ && pz < box.maxZ) contacts = List.of(new CanopyContact.Point(px, pz));
-                }
-            }
-            if (whole && contacts.isEmpty()) {
-                // Past the field's end or too far from it there is no such place, and its rim is no stand-in for one:
-                // the hand is let fall, not swung round to the corner.
-                continue;
-            }
-            if (contacts.isEmpty() && edge != null) {
-                Vec3 rim = new Vec3(edge.x(), edge.y(), edge.z());
-                if (acceptable(rim, footprint, centre, side, from, ahead)) {
-                    y = edge.y();
-                    contacts = List.of(new CanopyContact.Point(edge.x(), edge.z()));
-                }
-            }
-            if (contacts.isEmpty()) contacts = CanopyContact.points(from.x, from.z, from.y - y, from.distanceTo(hanging),
-                    box.minX + 1e-5, box.maxX - 1e-5, box.minZ + 1e-5, box.maxZ - 1e-5,
-                    hanging.x + side.x * .3, hanging.z + side.z * .3);
-            for (var candidate : contacts) {
-                Vec3 point = new Vec3(candidate.x(), y, candidate.z());
-                if (!acceptable(point, footprint, centre, side, from, ahead)) continue;
-                double distance = point.distanceTo(hanging);
-                if (previous != null) distance += point.distanceTo(previous) * .05;
-                // A hand trailing over a field leans on nothing: no contact is kept for it, so no stance is taken for it and
-                // the arm is not shifted at the shoulder to meet a point - both showed, the arm off the body and the body
-                // changing its stand in a frame as the second hand came onto the field.
-                if (distance < bestDistance) { best = new Surface(point, whole ? null : box); bestDistance = distance; }
-            }
+            search.consider(box, whole, lowest, highest, INTO_TOP);
         }
-        return best;
+        return search.best();
     }
 
-    private static boolean acceptable(Vec3 point, AABB footprint, Vec3 centre, Vec3 side, Vec3 from, Vec3 ahead) {
-        return CanopyContact.acceptable(footprint.contains(point.x, (footprint.minY + footprint.maxY) * .5, point.z),
-                point.subtract(centre).dot(side), point.subtract(from).dot(ahead));
-    }
-
-    /** Radians: as far from hanging as an arm is held out over a field. */
-    private static final double SPREAD = Math.toRadians(32);
 
     /** Blocks each way a field's top is followed from a plant; the hand looks no further. */
     private static final int FIELD_REACH = 3;

@@ -4,7 +4,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Quaternionf;
 
 import java.util.Collections;
 import java.util.Map;
@@ -79,25 +78,7 @@ public final class CannonInBow {
             Object cannon = CannonMethods.claim(boat, TURNED);
             if (cannon == null) return;
             CannonMethods methods = METHODS.get(cannon.getClass());
-            Object own = methods.restraintOf().invoke(cannon);
-            float wanted = (Float) methods.minYaw().invoke(own) + 180f;
-            Object about = null;
-            for (Direction way : Direction.values()) {
-                Object turned = methods.rotated().invoke(own, way);
-                float off = Math.abs(net.minecraft.util.Mth.wrapDegrees((Float) methods.minYaw().invoke(turned) - wanted));
-                if (off < 1f) {
-                    about = turned;
-                    break;
-                }
-            }
-            if (about == null) return;
-            methods.setRestraint().invoke(cannon, about);
-            if (boat.level().isClientSide()) return;
-            Quaternionf looks = new Quaternionf((Quaternionf) methods.orientationOf().invoke(cannon, 1f));
-            Quaternionf kept = (Quaternionf) methods.clamp().invoke(about, new Quaternionf(looks));
-            if (kept.equals(looks, 1e-3f)) return;
-            methods.setOrientation().invoke(cannon, new Quaternionf().rotationY((float) Math.PI).mul(looks));
-            methods.snap().invoke(cannon);
+            methods.turn(cannon, Direction.values(), boat.level().isClientSide());
         } catch (Throwable t) {
             failed = true;
             org.slf4j.LoggerFactory.getLogger("TouchNMotion").warn("[TouchNMotion] could not move the cannon of a boat to its bow; left where the mod has it", t);

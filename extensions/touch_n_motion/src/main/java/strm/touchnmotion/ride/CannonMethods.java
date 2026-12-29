@@ -25,6 +25,28 @@ record CannonMethods(Method restraintOf, Method setRestraint, Method rotated, Me
         return cannon;
     }
 
+    /** Both sides reverse the blind arc. Only the server adjusts an obstructed barrel. */
+    void turn(Object cannon, Object[] directions, boolean client) throws ReflectiveOperationException {
+        Object own = restraintOf.invoke(cannon);
+        float wanted = (Float) minYaw.invoke(own) + 180f;
+        for (Object direction : directions) {
+            Object about = rotated.invoke(own, direction);
+            float difference = (Float) minYaw.invoke(about) - wanted;
+            if (!(Math.abs(Math.IEEEremainder(difference, 360)) < 1f)) continue;
+            setRestraint.invoke(cannon, about);
+            if (!client) turnBarrel(cannon, about);
+            return;
+        }
+    }
+
+    private void turnBarrel(Object cannon, Object about) throws ReflectiveOperationException {
+        Quaternionf looks = new Quaternionf((Quaternionf) orientationOf.invoke(cannon, 1f));
+        Quaternionf kept = (Quaternionf) clamp.invoke(about, new Quaternionf(looks));
+        if (kept.equals(looks, 1e-3f)) return;
+        setOrientation.invoke(cannon, new Quaternionf().rotationY((float) Math.PI).mul(looks));
+        snap.invoke(cannon);
+    }
+
     static ClassValue<CannonMethods> forDirection(Class<?> direction) {
         return new ClassValue<>() {
             @Override

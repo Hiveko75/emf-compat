@@ -16,14 +16,40 @@ class CannonMethodsTest {
     }
 
     static final class Tile {
+        boolean blocked, reversed, snapped;
+        float yaw = 45f;
+        Quaternionf orientation = new Quaternionf();
         public Tile getOrientationRestraints() { return this; }
-        public void setRestraint(Tile tile) {}
-        public Tile rotated(String direction) { return this; }
-        public float minYawDeg() { return 45f; }
-        public Quaternionf clamp(Quaternionf value) { return value; }
-        public Quaternionf getLocalOrientation(float ticks) { return new Quaternionf(); }
-        public void setLocalOrientation(Quaternionf value) {}
-        public void snapToWantedRotationInstantly() {}
+        public void setRestraint(Tile tile) { reversed = true; }
+        public Tile rotated(String direction) {
+            var target = new Tile();
+            target.yaw = direction.equals("reverse") ? -135f : yaw;
+            target.blocked = blocked;
+            return target;
+        }
+        public float minYawDeg() { return yaw; }
+        public Quaternionf clamp(Quaternionf value) { return blocked ? value.rotationY(1f) : value; }
+        public Quaternionf getLocalOrientation(float ticks) { return orientation; }
+        public void setLocalOrientation(Quaternionf value) { orientation = value; }
+        public void snapToWantedRotationInstantly() { snapped = true; }
+    }
+
+    @Test
+    void onlyTheServerTurnsAnObstructedBarrel() throws Exception {
+        var methods = CannonMethods.forDirection(String.class).get(Tile.class);
+        var tile = new Tile();
+        methods.turn(tile, new String[]{"straight"}, false);
+        assertFalse(tile.reversed);
+        String[] directions = {"straight", "reverse"};
+        methods.turn(tile, directions, false);
+        assertTrue(tile.reversed);
+        assertFalse(tile.snapped);
+        tile.blocked = true;
+        methods.turn(tile, directions, true);
+        assertFalse(tile.snapped);
+        methods.turn(tile, directions, false);
+        assertTrue(tile.snapped);
+        assertEquals(1f, Math.abs(tile.orientation.y), .0001f);
     }
 
     @Test

@@ -39,7 +39,10 @@ public final class ArmorFallback {
     private static final Logger LOGGER = LoggerFactory.getLogger("EMF Compat: Equipments");
 
     /** The vanilla layout: every vanilla armour layer is baked at 64x32. */
-    public static final int[] VANILLA_SIZE = {64, 32};
+    private static final TextureLayout VANILLA = new TextureLayout(64, 32);
+    /** Legacy snapshot. Render decisions never use this mutable array. */
+    @Deprecated
+    public static final int[] VANILLA_SIZE = VANILLA.dimensions();
 
     /** The {@code textureSize} of each jem a root was given, by EMF variant. */
     private static final Map<EMFModelPartRoot, Map<Integer, int[]>> JEM_SIZES = new WeakHashMap<>();
@@ -61,9 +64,10 @@ public final class ArmorFallback {
 
     /** The texture layout a model was built for, or null when it is not one this addon knows. */
     public static int[] layoutOf(Model model) {
-        if (FALLBACK_MODELS.contains(model)) return VANILLA_SIZE;
+        if (FALLBACK_MODELS.contains(model)) return VANILLA.dimensions();
         EMFModelPartRoot root = emfRoot(model);
-        return root == null ? null : jemSize(root);
+        int[] layout = root == null ? null : jemSize(root);
+        return layout == null ? null : layout.clone();
     }
 
     /**
@@ -84,8 +88,8 @@ public final class ArmorFallback {
         if (layers.isEmpty()) return model;
         // The first layer decides for all: leather's overlay is drawn for the same layout as its base.
         ResourceLocation texture = ClientHooks.getArmorTexture(entity, stack, layers.get(0), slot == EquipmentSlot.LEGS, slot);
-        int[] size = TextureSizes.of(texture);
-        if (size == null || TextureSizes.sameShape(size, layout)) return model;
+        TextureLayout size = TextureSizes.lookup(texture).orElse(null);
+        if (size == null || size.matches(layout)) return model;
 
         HumanoidModel fallback = FALLBACKS.computeIfAbsent(root, ArmorFallback::buildFallback);
         if (fallback == null) return model;
@@ -96,7 +100,7 @@ public final class ArmorFallback {
 
         if (LOGGED.add(root.modelName + "|" + texture)) {
             LOGGER.info("[Equipments] {} ({}x{}) does not fit {} ({}x{}): drawn with the vanilla model",
-                    texture, size[0], size[1], root.modelName, layout[0], layout[1]);
+                    texture, size.width(), size.height(), root.modelName, layout[0], layout[1]);
         }
         return fallback;
     }

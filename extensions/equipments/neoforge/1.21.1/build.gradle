@@ -52,6 +52,7 @@ sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 repositories {
     mavenLocal()
+    mavenCentral()
     exclusiveContent {
         forRepository {
             maven { url = 'https://api.modrinth.com/maven' }
@@ -60,7 +61,12 @@ repositories {
     }
 }
 
+tasks.named('test') { useJUnitPlatform() }
+
 dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
     implementation project(':core-neoforge-1.21.1')
 
     compileOnly 'maven.modrinth:entity-model-features:3.3.2-neoforge-1.21'
