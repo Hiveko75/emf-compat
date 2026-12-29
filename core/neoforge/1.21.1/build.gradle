@@ -65,11 +65,15 @@ dependencies {
     compileOnly 'maven.modrinth:entity-model-features:3.3.2-neoforge-1.21'
     compileOnly 'maven.modrinth:entitytexturefeatures:7.2.1-neoforge-1.21'
 
-    // Unit tests of the game-free logic (the config screen's rows): no game needed.
+    // Headless tests of the configuration and pose logic.
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testImplementation 'org.joml:joml:1.10.5'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
+
+// Use the same game model classes for the pose tests as for the client.
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.main.compileClasspath
 
 tasks.named('test', Test) {
     useJUnitPlatform()

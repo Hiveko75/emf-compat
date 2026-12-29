@@ -1,7 +1,6 @@
 package strm.emfcompat.core;
 
 import net.minecraft.client.model.HumanoidModel;
-import org.joml.Vector3f;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import traben.entity_model_features.EMFAnimationApi;
@@ -104,21 +103,8 @@ public final class EMFCompatAnimationHook extends EMFAnimationApi.EMFAnimationHo
         try {
             emfcompat$restore(context.activeState(), context.animatingModelRoot());
         } catch (Throwable t) {
-            emfcompat$failed("restore a pose", t);
+            PoseRestoration.reportFailure(LOGGER, "restore a pose", t);
         }
-    }
-
-    private static boolean emfcompat$failureLogged;
-
-    /**
-     * EMF answers a throw out of a hook by dropping every animation of the model until resources
-     * reload - the pack stops for the player and every hook after this one goes quiet with it. A
-     * frame without the pose is the lesser harm; the first such failure is logged.
-     */
-    private static void emfcompat$failed(String what, Throwable t) {
-        if (emfcompat$failureLogged) return;
-        emfcompat$failureLogged = true;
-        LOGGER.warn("[EMF Compat] could not {}; skipped so EMF keeps animating the model", what, t);
     }
 
     /**
@@ -131,7 +117,7 @@ public final class EMFCompatAnimationHook extends EMFAnimationApi.EMFAnimationHo
         try {
             emfcompat$copyPose(model);
         } catch (Throwable t) {
-            emfcompat$failed("put the pose on the armour", t);
+            PoseRestoration.reportFailure(LOGGER, "put the pose on the armour", t);
         }
     }
 
@@ -149,43 +135,7 @@ public final class EMFCompatAnimationHook extends EMFAnimationApi.EMFAnimationHo
         boolean fading = PoseInterpolator.isActive(uuid);
         if (savedPoses == null && !fading) return;
 
-        Map<String, PoseSnapshot> parts = savedPoses == null ? null : savedPoses.parts();
-        if (parts != null) {
-            emfcompat$applyIfPresent(parts, "head", model.head);
-            emfcompat$applyIfPresent(parts, "body", model.body);
-            emfcompat$applyIfPresent(parts, "left_arm", model.leftArm);
-            emfcompat$applyIfPresent(parts, "right_arm", model.rightArm);
-            emfcompat$applyIfPresent(parts, "left_leg", model.leftLeg);
-            emfcompat$applyIfPresent(parts, "right_leg", model.rightLeg);
-        }
-
-        if (savedPoses != null) {
-            if (savedPoses.leftArm() != null && (parts == null || !parts.containsKey("left_arm"))) {
-                savedPoses.leftArm().applyRotation(model.leftArm);
-            }
-            if (savedPoses.rightArm() != null && (parts == null || !parts.containsKey("right_arm"))) {
-                savedPoses.rightArm().applyRotation(model.rightArm);
-            }
-        }
-
-        // The body is showing a faded value, not the raw pose applied above, and armour that does
-        // not follow it detaches for the length of the fade. Overwrite with what the body shows.
-        if (fading) {
-            PoseInterpolator.copyBlended(uuid, "head", model.head);
-            PoseInterpolator.copyBlended(uuid, "body", model.body);
-            PoseInterpolator.copyBlended(uuid, "left_arm", model.leftArm);
-            PoseInterpolator.copyBlended(uuid, "right_arm", model.rightArm);
-            PoseInterpolator.copyBlended(uuid, "left_leg", model.leftLeg);
-            PoseInterpolator.copyBlended(uuid, "right_leg", model.rightLeg);
-        }
-    }
-
-    private static void emfcompat$applyIfPresent(Map<String, PoseSnapshot> parts, String name,
-                                                 net.minecraft.client.model.geom.ModelPart part) {
-        PoseSnapshot snap = parts.get(name);
-        // Full pose (rotation + position + scale): a sitting pose moves parts, not just rotates
-        // them, so rotation-only left the armor at standing pivots (detached from the body).
-        if (snap != null) snap.apply(part);
+        PoseRestoration.copyArmour(uuid, model, savedPoses, fading);
     }
 
     private static void emfcompat$restore(EMFEntityRenderState state, EMFModelPartRoot root) {
@@ -203,101 +153,6 @@ public final class EMFCompatAnimationHook extends EMFAnimationApi.EMFAnimationHo
         boolean smooth = PoseInterpolator.claim(uuid);
         if (smooth) PoseInterpolator.beginFrame(EMFState.getFrameCounter());
 
-        // EMF hands out its vanilla parts already keyed by name, so the pose map can be applied
-        // directly instead of walking every part and parsing its printed name.
-        Map<String, EMFModelPartVanilla> byName = root.getAllVanillaPartsByNameEMF();
-        Map<String, PoseSnapshot> partMap = savedPoses == null ? null : savedPoses.parts();
-
-        if (partMap != null) {
-            for (Map.Entry<String, PoseSnapshot> entry : partMap.entrySet()) {
-                EMFModelPartVanilla part = byName.get(entry.getKey());
-                if (part == null) continue;
-                if (smooth) {
-                    PoseInterpolator.applyPart(uuid, entry.getKey(), part, entry.getValue());
-                } else {
-                    entry.getValue().apply(part);
-                }
-            }
-        }
-
-        EMFModelPartVanilla headPart = byName.get("head");
-        EMFModelPartVanilla headwearPart = byName.get("headwear");
-        if (headwearPart == null) headwearPart = byName.get("hat");
-        EMFModelPartVanilla leftArmPart = byName.get("left_arm");
-        EMFModelPartVanilla rightArmPart = byName.get("right_arm");
-        EMFModelPartVanilla leftSleeve = byName.get("left_sleeve");
-        EMFModelPartVanilla rightSleeve = byName.get("right_sleeve");
-        EMFModelPartVanilla leftLegPart = byName.get("left_leg");
-        EMFModelPartVanilla rightLegPart = byName.get("right_leg");
-        EMFModelPartVanilla leftPants = byName.get("left_pants");
-        EMFModelPartVanilla rightPants = byName.get("right_pants");
-        EMFModelPartVanilla bodyPart = byName.get("body");
-        EMFModelPartVanilla jacket = byName.get("jacket");
-
-        boolean hasLeftArmInParts = partMap != null && partMap.containsKey("left_arm");
-        boolean hasRightArmInParts = partMap != null && partMap.containsKey("right_arm");
-
-        // Arms: rotation absolute, position optionally offset by the body's movement since
-        // capture (body-follow) when a bodyBase was supplied.
-        Vector3f bodyDelta = null;
-        Vector3f bodyBase = savedPoses == null ? null : savedPoses.bodyBase();
-        if (bodyBase != null && bodyPart != null) {
-            bodyDelta = new Vector3f(bodyPart.x - bodyBase.x(), bodyPart.y - bodyBase.y(), bodyPart.z - bodyBase.z());
-        }
-        // Publish the delta so hand-attached objects (e.g. Carry On's carried block) can move
-        // by the same amount and stay in sync with the arms.
-        PoseManager.setBodyFollowDelta(uuid, bodyDelta);
-        if (savedPoses != null) {
-            if (!hasLeftArmInParts && savedPoses.leftArm() != null && leftArmPart != null) {
-                emfcompat$applyArm(uuid, "left_arm", leftArmPart, savedPoses.leftArm(), bodyDelta, smooth);
-            }
-            if (!hasRightArmInParts && savedPoses.rightArm() != null && rightArmPart != null) {
-                emfcompat$applyArm(uuid, "right_arm", rightArmPart, savedPoses.rightArm(), bodyDelta, smooth);
-            }
-        }
-
-        // Whatever a source has just let go of is faded back into the pack's animation instead of
-        // being dropped outright. Runs before the layers below are synced, so they follow it.
-        if (smooth) PoseInterpolator.fadeReleased(uuid, byName);
-
-        if (headPart != null && headwearPart != null
-                && !headPart.hasChild("headwear") && !headPart.hasChild("hat")) {
-            PoseSnapshot.copy(headPart, headwearPart);
-        }
-        if (leftArmPart != null && leftSleeve != null && !leftArmPart.hasChild("left_sleeve")) {
-            PoseSnapshot.copy(leftArmPart, leftSleeve);
-        }
-        if (rightArmPart != null && rightSleeve != null && !rightArmPart.hasChild("right_sleeve")) {
-            PoseSnapshot.copy(rightArmPart, rightSleeve);
-        }
-        if (leftLegPart != null && leftPants != null && !leftLegPart.hasChild("left_pants")) {
-            PoseSnapshot.copy(leftLegPart, leftPants);
-        }
-        if (rightLegPart != null && rightPants != null && !rightLegPart.hasChild("right_pants")) {
-            PoseSnapshot.copy(rightLegPart, rightPants);
-        }
-        if (bodyPart != null && jacket != null && !bodyPart.hasChild("jacket")) {
-            PoseSnapshot.copy(bodyPart, jacket);
-        }
-    }
-
-    private static void emfcompat$applyArm(UUID uuid, String name, EMFModelPartVanilla part,
-                                           PoseSnapshot snap, Vector3f bodyDelta, boolean smooth) {
-        if (smooth) {
-            PoseInterpolator.applyArm(uuid, name, part, snap, bodyDelta);
-            return;
-        }
-        // Rotation is always absolute. Without a body delta this is rotation-only (the arm
-        // keeps EMF's position); with one, the pose position follows the moved torso.
-        snap.applyRotation(part);
-        if (bodyDelta != null) {
-            part.x = snap.x + bodyDelta.x;
-            part.y = snap.y + bodyDelta.y;
-            part.z = snap.z + bodyDelta.z;
-            part.xScale = snap.xScale;
-            part.yScale = snap.yScale;
-            part.zScale = snap.zScale;
-            part.visible = snap.visible;
-        }
+        PoseRestoration.restore(uuid, root.getAllVanillaPartsByNameEMF(), savedPoses, smooth);
     }
 }

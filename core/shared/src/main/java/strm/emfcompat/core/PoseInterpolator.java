@@ -12,6 +12,8 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.LongSupplier;
 
 /**
  * Cross-fades captured poses against the resource pack's animation, so a pose that appears,
@@ -101,10 +103,28 @@ public final class PoseInterpolator {
 
     private static final Map<UUID, Map<String, PartFade>> STATES = new HashMap<>();
 
-    private static float lastFrameMarker = Float.NaN;
-    private static long lastFrameNanos;
-    private static float frameSeconds;
-    private static long frameId;
+    static final class FrameClock {
+        private float marker = Float.NaN;
+        private long previous;
+        private long id;
+        private float seconds;
+
+        /** Multiple passes at one marker must neither read the clock again nor advance the fade. */
+        void begin(float next, LongSupplier now, BooleanSupplier paused) {
+            if (next == marker) return;
+            marker = next;
+            long time = now.getAsLong();
+            seconds = id == 0 ? 0f : fadeStep((time - previous) / 1_000_000_000f, paused.getAsBoolean());
+            previous = time;
+            id++;
+        }
+
+        float seconds() {
+            return seconds;
+        }
+    }
+
+    static final FrameClock CLOCK = new FrameClock();
 
     /**
      * Opts a pose source out of fading, restoring it instantly as the core did before. Called by an
@@ -155,21 +175,7 @@ public final class PoseInterpolator {
      *                    still during Iris' shadow pass.
      */
     public static void beginFrame(float frameMarker) {
-        if (frameMarker == lastFrameMarker) {
-            return;
-        }
-        lastFrameMarker = frameMarker;
-        frameId++;
-
-        long now = System.nanoTime();
-        long previous = lastFrameNanos;
-        lastFrameNanos = now;
-        if (previous == 0L) {
-            frameSeconds = 0f;
-            return;
-        }
-        float dt = (now - previous) / 1_000_000_000f;
-        frameSeconds = fadeStep(dt, Minecraft.getInstance().isPaused());
+        CLOCK.begin(frameMarker, System::nanoTime, () -> Minecraft.getInstance().isPaused());
     }
 
     static float fadeStep(float dt, boolean paused) {
@@ -182,11 +188,11 @@ public final class PoseInterpolator {
      */
     public static void applyPart(UUID uuid, String name, ModelPart part, PoseSnapshot snap) {
         if (snap.rotationOnly) {
-            blend(uuid, name, part, snap, snap.xRot, snap.yRot, snap.zRot, false, 0f, 0f, 0f);
+            blend(uuid, name, part, snap, false, null);
             return;
         }
         float scaleX = part.xScale, scaleY = part.yScale, scaleZ = part.zScale;
-        blend(uuid, name, part, snap, snap.xRot, snap.yRot, snap.zRot, true, snap.x, snap.y, snap.z);
+        blend(uuid, name, part, snap, true, null);
         applyScaleAndVisibility(part, snap, scaleX, scaleY, scaleZ);
     }
 
@@ -217,11 +223,10 @@ public final class PoseInterpolator {
     public static void applyArm(UUID uuid, String name, ModelPart part, PoseSnapshot snap,
                                 @Nullable Vector3f bodyDelta) {
         if (bodyDelta == null) {
-            blend(uuid, name, part, snap, snap.xRot, snap.yRot, snap.zRot, false, 0f, 0f, 0f);
+            blend(uuid, name, part, snap, false, null);
             return;
         }
-        blend(uuid, name, part, snap, snap.xRot, snap.yRot, snap.zRot, true,
-                snap.x + bodyDelta.x, snap.y + bodyDelta.y, snap.z + bodyDelta.z);
+        blend(uuid, name, part, snap, true, bodyDelta);
         part.xScale = snap.xScale;
         part.yScale = snap.yScale;
         part.zScale = snap.zScale;
@@ -241,7 +246,7 @@ public final class PoseInterpolator {
         while (it.hasNext()) {
             Map.Entry<String, PartFade> entry = it.next();
             PartFade fade = entry.getValue();
-            if (fade.posedFrame == frameId) {
+            if (fade.posedFrame == CLOCK.id) {
                 continue;
             }
             ModelPart part = partsByName.get(entry.getKey());
@@ -250,8 +255,7 @@ public final class PoseInterpolator {
                 it.remove();
                 continue;
             }
-            fade.sourceWeight = Float.NaN;
-            emit(fade, part, false, 0f, 0f, 0f, fade.blendsPosition, 0f, 0f, 0f);
+            release(fade, part);
             if (!fade.posed && fade.weight <= DONE_WEIGHT) {
                 it.remove();
             }
@@ -293,103 +297,81 @@ public final class PoseInterpolator {
     }
 
     private static void blend(UUID uuid, String name, ModelPart part, PoseSnapshot snap,
-                              float xRot, float yRot, float zRot,
-                              boolean withPosition, float x, float y, float z) {
+                              boolean withPosition, @Nullable Vector3f delta) {
         PartFade fade = STATES.computeIfAbsent(uuid, k -> new HashMap<>())
                 .computeIfAbsent(name, k -> new PartFade());
-        fade.sourceWeight = snap.selfBlended ? snap.weight : Float.NaN;
-        emit(fade, part, true, xRot, yRot, zRot, withPosition, x, y, z);
+        // Every pass claims the part, including a second model drawn in this frame.
+        fade.posedFrame = CLOCK.id;
+        if (fade.frame != CLOCK.id) {
+            fade.frame = CLOCK.id;
+            target(fade, snap, withPosition, delta);
+            advanceWeight(fade);
+        }
+        draw(fade, part);
     }
 
-    /**
-     * Advances the fade (once per frame) and writes the result onto the part.
-     *
-     * @param posed whether a source is posing this part right now; when false the frozen pose from
-     *              the last frame that had one is faded back out into the live animation.
-     */
-    private static void emit(PartFade fade, ModelPart part, boolean posed,
-                             float xRot, float yRot, float zRot,
-                             boolean withPosition, float x, float y, float z) {
-        if (posed) {
-            // Marks the part as claimed for this frame, on every pass — a second render of the
-            // same player must not be mistaken for the source having let go.
-            fade.posedFrame = frameId;
+    private static void target(PartFade fade, PoseSnapshot snap, boolean withPosition, @Nullable Vector3f delta) {
+        float x = delta == null ? snap.x : snap.x + delta.x;
+        float y = delta == null ? snap.y : snap.y + delta.y;
+        float z = delta == null ? snap.z : snap.z + delta.z;
+        if (snap.selfBlended) {
+            takeOver(fade, withPosition, snap.weight);
+        } else {
+            transition(fade, snap, withPosition, x, y, z);
         }
-        if (fade.frame != frameId) {
-            fade.frame = frameId;
-            if (posed && !Float.isNaN(fade.sourceWeight)) {
-                // The source blends this pose itself: its weight is the fade, it is continuous by
-                // contract, and the pack's live animation is always what it blends over.
-                if (!fade.selfBlended && (fade.posed || fade.weight > DONE_WEIGHT)) {
-                    // Taking over a part that another pose holds or is still leaving. The source's
-                    // own weight knows nothing of that pose, so hand over from what is on screen.
-                    fade.handoverXRot = fade.outXRot;
-                    fade.handoverYRot = fade.outYRot;
-                    fade.handoverZRot = fade.outZRot;
-                    fade.handoverX = fade.outX;
-                    fade.handoverY = fade.outY;
-                    fade.handoverZ = fade.outZ;
-                    fade.handover = 0f;
-                }
-                fade.selfBlended = true;
-                fade.blendsPosition = withPosition;
-                fade.baseIsLive = true;
-                fade.poseXRot = xRot;
-                fade.poseYRot = yRot;
-                fade.poseZRot = zRot;
-                if (withPosition) {
-                    fade.poseX = x;
-                    fade.poseY = y;
-                    fade.poseZ = z;
-                }
-                fade.posed = true;
-                fade.weight = fade.sourceWeight;
-            } else if (posed) {
-                fade.selfBlended = false;
+        fade.poseXRot = snap.xRot;
+        fade.poseYRot = snap.yRot;
+        fade.poseZRot = snap.zRot;
+        if (withPosition) {
+            fade.poseX = x;
+            fade.poseY = y;
+            fade.poseZ = z;
+        }
+        fade.posed = true;
+    }
+
+    /** A mod supplying its own weight takes over from the pose actually on screen. */
+    private static void takeOver(PartFade fade, boolean withPosition, float weight) {
+        if (!fade.selfBlended && (fade.posed || fade.weight > DONE_WEIGHT)) {
+            fade.handoverXRot = fade.outXRot;
+            fade.handoverYRot = fade.outYRot;
+            fade.handoverZRot = fade.outZRot;
+            fade.handoverX = fade.outX;
+            fade.handoverY = fade.outY;
+            fade.handoverZ = fade.outZ;
+            fade.handover = 0f;
+        }
+        fade.selfBlended = true;
+        fade.blendsPosition = withPosition;
+        fade.baseIsLive = true;
+        fade.weight = weight;
+    }
+
+    private static void transition(PartFade fade, PoseSnapshot snap, boolean withPosition, float x, float y, float z) {
+        fade.selfBlended = false;
+        fade.handover = 1f;
+        if (withPosition != fade.blendsPosition) {
+            // Frozen channels from the previous mode have no meaning in the new one.
+            fade.blendsPosition = withPosition;
+            fade.baseIsLive = true;
+            fade.weight = 0f;
+        } else if (!fade.posed) {
+            // Reappearing during a fade-out starts at the last visible pose.
+            if (fade.weight > 0f) freezeBase(fade);
+            else fade.baseIsLive = true;
+            fade.weight = 0f;
+        } else if (isCut(fade, snap, withPosition, x, y, z)) {
+            freezeBase(fade);
+            fade.weight = 0f;
+        }
+    }
+
+    private static void release(PartFade fade, ModelPart part) {
+        if (fade.frame != CLOCK.id) {
+            fade.frame = CLOCK.id;
+            if (fade.posed && !fade.selfBlended) {
+                // A partially applied pose must fade out from the last visible transform.
                 fade.handover = 1f;
-                if (withPosition != fade.blendsPosition) {
-                    // The pose started or stopped driving position, so the frozen values for the
-                    // channels that just changed mean nothing: start over from the live animation.
-                    fade.blendsPosition = withPosition;
-                    fade.baseIsLive = true;
-                    fade.weight = 0f;
-                } else if (!fade.posed) {
-                    // Appearing. Start from whatever the part is showing — the pack's animation for
-                    // a part nothing was holding, or a fade-out that had not finished yet, which is
-                    // what a pose flickering on and off around some threshold looks like.
-                    if (fade.weight > 0f) {
-                        freezeBase(fade);
-                    } else {
-                        fade.baseIsLive = true;
-                    }
-                    fade.weight = 0f;
-                } else if (isCut(fade, xRot, yRot, zRot, withPosition, x, y, z)) {
-                    // Same source, different pose: fade from what the model is actually showing.
-                    freezeBase(fade);
-                    fade.weight = 0f;
-                }
-                fade.poseXRot = xRot;
-                fade.poseYRot = yRot;
-                fade.poseZRot = zRot;
-                if (withPosition) {
-                    fade.poseX = x;
-                    fade.poseY = y;
-                    fade.poseZ = z;
-                }
-                fade.posed = true;
-            } else if (fade.posed && fade.selfBlended) {
-                // A self-blending source let go. Its last pose and weight are exactly what is on
-                // screen, over the live animation, so the fade simply carries on from there. Freezing
-                // the output instead would pin the part to a stale frame while the pack keeps moving,
-                // and restart it at full weight - a visible jump when the source was nearly out.
-                fade.selfBlended = false;
-                fade.posed = false;
-            } else if (fade.posed) {
-                fade.selfBlended = false;
-                fade.handover = 1f;
-                // Let go of. What is on screen becomes the target — the fade may have been part
-                // way in, and jumping to the full pose to fade out of it would be a snap of its
-                // own — and the weight runs back down into the pack's animation.
                 fade.poseXRot = fade.outXRot;
                 fade.poseYRot = fade.outYRot;
                 fade.poseZRot = fade.outZRot;
@@ -398,20 +380,27 @@ public final class PoseInterpolator {
                 fade.poseZ = fade.outZ;
                 fade.baseIsLive = true;
                 fade.weight = 1f;
-                fade.posed = false;
             }
-            float step = 1f - (float) Math.exp(-frameSeconds / TAU_SECONDS);
-            if (!posed || Float.isNaN(fade.sourceWeight)) {
-                fade.weight += ((fade.posed ? 1f : 0f) - fade.weight) * step;
-            }
-            if (fade.handover < 1f) {
-                fade.handover += (1f - fade.handover) * step;
-                if (fade.handover > 1f - DONE_WEIGHT) {
-                    fade.handover = 1f;
-                }
-            }
+            // A self-blended pose already has the right target and remaining weight.
+            fade.selfBlended = false;
+            fade.posed = false;
+            advanceWeight(fade);
         }
+        draw(fade, part);
+    }
 
+    private static void advanceWeight(PartFade fade) {
+        float step = 1f - (float) Math.exp(-CLOCK.seconds / TAU_SECONDS);
+        if (!fade.selfBlended) {
+            fade.weight += ((fade.posed ? 1f : 0f) - fade.weight) * step;
+        }
+        if (fade.handover < 1f) {
+            fade.handover += (1f - fade.handover) * step;
+            if (fade.handover > 1f - DONE_WEIGHT) fade.handover = 1f;
+        }
+    }
+
+    private static void draw(PartFade fade, ModelPart part) {
         float weight = fade.weight;
         fade.outXRot = lerpAngle(fade.baseIsLive ? part.xRot : fade.baseXRot, fade.poseXRot, weight);
         fade.outYRot = lerpAngle(fade.baseIsLive ? part.yRot : fade.baseYRot, fade.poseYRot, weight);
@@ -425,20 +414,22 @@ public final class PoseInterpolator {
         part.yRot = fade.outYRot;
         part.zRot = fade.outZRot;
 
-        if (fade.blendsPosition) {
-            fade.outX = lerp(fade.baseIsLive ? part.x : fade.baseX, fade.poseX, weight);
-            fade.outY = lerp(fade.baseIsLive ? part.y : fade.baseY, fade.poseY, weight);
-            fade.outZ = lerp(fade.baseIsLive ? part.z : fade.baseZ, fade.poseZ, weight);
-            if (fade.handover < 1f) {
-                fade.outX = lerp(fade.handoverX, fade.outX, fade.handover);
-                fade.outY = lerp(fade.handoverY, fade.outY, fade.handover);
-                fade.outZ = lerp(fade.handoverZ, fade.outZ, fade.handover);
-            }
-            part.x = fade.outX;
-            part.y = fade.outY;
-            part.z = fade.outZ;
-        }
+        if (fade.blendsPosition) drawPosition(fade, part);
+    }
 
+    private static void drawPosition(PartFade fade, ModelPart part) {
+        float weight = fade.weight;
+        fade.outX = lerp(fade.baseIsLive ? part.x : fade.baseX, fade.poseX, weight);
+        fade.outY = lerp(fade.baseIsLive ? part.y : fade.baseY, fade.poseY, weight);
+        fade.outZ = lerp(fade.baseIsLive ? part.z : fade.baseZ, fade.poseZ, weight);
+        if (fade.handover < 1f) {
+            fade.outX = lerp(fade.handoverX, fade.outX, fade.handover);
+            fade.outY = lerp(fade.handoverY, fade.outY, fade.handover);
+            fade.outZ = lerp(fade.handoverZ, fade.outZ, fade.handover);
+        }
+        part.x = fade.outX;
+        part.y = fade.outY;
+        part.z = fade.outZ;
     }
 
     /** Freezes what is currently on screen as the start of a new fade. */
@@ -461,22 +452,22 @@ public final class PoseInterpolator {
      * in every keyframe of an attack, which steps the body 3.2 units the moment a crouched player
      * swings. A rotation-only test never saw any of it.</p>
      */
-    private static boolean isCut(PartFade fade, float xRot, float yRot, float zRot,
+    private static boolean isCut(PartFade fade, PoseSnapshot snap,
                                  boolean withPosition, float x, float y, float z) {
-        if (frameSeconds <= 0f) {
+        if (CLOCK.seconds <= 0f) {
             return false;
         }
-        float limit = CUT_ROTATION_SPEED * frameSeconds;
-        if (Math.abs(wrap(xRot - fade.poseXRot)) > limit
-                || Math.abs(wrap(yRot - fade.poseYRot)) > limit
-                || Math.abs(wrap(zRot - fade.poseZRot)) > limit) {
+        float limit = CUT_ROTATION_SPEED * CLOCK.seconds;
+        if (Math.abs(wrap(snap.xRot - fade.poseXRot)) > limit
+                || Math.abs(wrap(snap.yRot - fade.poseYRot)) > limit
+                || Math.abs(wrap(snap.zRot - fade.poseZRot)) > limit) {
             return true;
         }
         if (!withPosition) {
             // Position is not being faded for this part, so the frozen values mean nothing.
             return false;
         }
-        float positionLimit = CUT_TRANSLATION_SPEED * frameSeconds;
+        float positionLimit = CUT_TRANSLATION_SPEED * CLOCK.seconds;
         return Math.abs(x - fade.poseX) > positionLimit
                 || Math.abs(y - fade.poseY) > positionLimit
                 || Math.abs(z - fade.poseZ) > positionLimit;
@@ -526,8 +517,6 @@ public final class PoseInterpolator {
         boolean blendsPosition;
         float weight;
         long frame = -1L;
-        /** The weight a self-blending source handed over this frame, or NaN when the core fades. */
-        float sourceWeight = Float.NaN;
         /** Whether the pose on this part came from a self-blending source last frame. */
         boolean selfBlended;
         /** What was on screen when a self-blending source took the part from another pose. */
