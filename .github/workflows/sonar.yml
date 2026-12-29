@@ -1,0 +1,51 @@
+name: SonarQube
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: sonar-main
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    if: github.repository == 'Hiveko75/emf-compat' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+            25
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+      - name: Compile the 26.4 port for analysis
+        working-directory: ports/26.4
+        run: |
+          chmod +x gradlew
+          ./gradlew :core-fabric-26.4:jar --stacktrace
+          ./gradlew -I ../../.github/sonar/bytecode.gradle analysisBytecode --stacktrace
+      - name: Compile the remaining source sets for analysis
+        run: |
+          echo 'org.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64' >> ~/.gradle/gradle.properties
+          # Loom resolves the Core dependencies during add-on configuration.
+          ./gradlew --configure-on-demand --stacktrace \
+            :core-forge-1.20.1:jar :core-neoforge-1.21.1:jar \
+            :core-fabric-1.21.1:jar :core-fabric-1.21.11:jar \
+            :core-fabric-26.1.2:jar :core-fabric-26.2:jar :core-fabric-26.3:jar
+          ./gradlew -I .github/sonar/bytecode.gradle analysisBytecode --stacktrace
+          python3 .github/sonar/configure.py
+      - uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
+      - uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0

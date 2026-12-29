@@ -1,0 +1,23 @@
+// Only loaded by the analysis workflow. Collect actual Java outputs even when
+// a loader redirects compilation or a Stonecutter node shares its source tree.
+gradle.beforeProject { p ->
+    p.plugins.withId('java') {
+        def compilers = p.tasks.withType(JavaCompile).matching {
+            it.name in ['compileJava', 'compileClientJava', 'compileTestJava']
+        }
+        p.tasks.register('analysisBytecode') {
+            dependsOn compilers
+            doLast {
+                def outputs = compilers.findAll { it.destinationDirectory.get().asFile.isDirectory() }
+                if (!outputs) return
+                def metadata = outputs.collect { task ->
+                    [test: task.name == 'compileTestJava',
+                     classes: task.destinationDirectory.get().asFile.canonicalPath,
+                     libraries: task.classpath.files.findAll { it.isFile() && it.name.endsWith('.jar') }
+                             .collect { it.canonicalPath }]
+                }
+                new File(p.projectDir, 'sonar-bytecode.json').text = groovy.json.JsonOutput.toJson(metadata)
+            }
+        }
+    }
+}
