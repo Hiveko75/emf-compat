@@ -210,6 +210,34 @@ class WingPairsTest {
     }
 
     @Test
+    void missingOrInvalidCornersCannotLeakASecondTrail() {
+        Part upper = left(.1f, 1.6f, -.4f);
+        Part root = new Part(new Part(upper, right(.1f, 1.6f, -.4f), left(.5f, 1.2f, 1.1f), right(.5f, 1.2f, 1.1f)));
+        assertNotNull(draw(root, 0, true, 1));
+        parts.clear();
+        assertNull(pairs.look(model, parts, corners.xyz, BOX, true));
+        upper.corners.add(new float[]{.5f, .5f, .5f});
+        assertNotNull(draw(root, 0, true, 1));
+        upper.corners.forEach(c -> c[0] = Float.NaN);
+        assertNull(draw(root, 0, true, 1));
+        upper.corners.clear();
+        upper.wing(.1f, .1f, 1.6f, -.4f);
+        assertNotNull(draw(root, 0, true, 1));
+    }
+
+    @Test
+    void singlePairTimeoutResetsOnModelChange() {
+        for (int i = 0; i < 1201; i++) {
+            assertNull(pairs.look(model, parts, corners.xyz, BOX, true));
+        }
+        Part root = new Part(new Part(left(.1f, 1.6f, -.4f), right(.1f, 1.6f, -.4f),
+                left(.5f, 1.2f, 1.1f), right(.5f, 1.2f, 1.1f)));
+        assertNull(draw(root, 0, true, 1));
+        assertNull(pairs.look(new Object(), parts, corners.xyz, BOX, true));
+        assertNotNull(draw(root, 0, true, 1));
+    }
+
+    @Test
     void noBonesNoPairs() {
         corners.addVertex(1, 0, 0);
         assertNull(pairs.look(model, parts, corners.xyz, BOX, true));

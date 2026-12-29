@@ -21,6 +21,12 @@ class ShadowPassTest {
     }
 
     @Test
+    void headlessRenderingHasNoShaderState() {
+        assertFalse(ShadowPass.drawing());
+        assertNull(ShadowPass.view());
+    }
+
+    @Test
     void modernAndLegacyShaderPackages() {
         for (String prefix : java.util.List.of("net.irisshaders.iris", "net.coderbot.iris")) {
             ShadowPass shaders = ShadowPass.resolve(name -> {

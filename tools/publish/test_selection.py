@@ -46,6 +46,40 @@ class SelectionTest(unittest.TestCase):
         with patch.object(ui, "read_key", return_value="\x1b"):
             self.assertIsNone(ui.login(self.win))
 
+    def test_no_retry_or_rewrite_for_unchanged_saved_login(self):
+        used = {site: True for site in ui.SITES}
+        tokens = {site: "fixture" for site in ui.SITES}
+        stored = dict(tokens, Modrinth="earlier")
+        notes = {}
+        ui.keychain_write.return_value = False
+        with patch.object(ui, "modrinth_user", return_value="sample"), patch.object(ui.cf, "check_token"):
+            result = ui.verify_sites(self.win, used, tokens, stored, notes, True)
+        self.assertEqual(tokens, result)
+        ui.keychain_write.assert_called_once_with("Modrinth", "fixture")
+        self.assertIn("did not take", notes["Modrinth"][0])
+
+    def test_cancel_after_unsuccessful_login_and_ignore_nontext_keys(self):
+        tokens = {"Modrinth": "before"}
+        for key in (" ", "\x01", ui.curses.KEY_RIGHT):
+            ui.edit_token(key, "Modrinth", tokens, {}, {})
+        self.assertEqual({"Modrinth": "before"}, tokens)
+        with patch.object(ui, "verify_sites", return_value=None) as verify, \
+                patch.object(ui, "read_key", side_effect=["x", "\n", "\x1b"]):
+            self.assertIsNone(ui.login(self.win))
+        verify.assert_called_once()
+
+    def test_cursor_clamps_and_long_changelogs_leave_the_footer_visible(self):
+        self.addon.versions.append(ui.Version(dict(self.mod, version_number="1.1"), {"cf_id": 10}))
+        self.win.getch.side_effect = [ui.curses.KEY_UP, ui.curses.KEY_DOWN, ui.curses.KEY_DOWN, 27]
+        with patch.object(ui, "draw_addon") as draw:
+            ui.addon_screen(self.win, self.addon, {})
+        self.assertEqual([0, 0, 1, 1], [call.args[2] for call in draw.call_args_list])
+        self.version.changelog = "long text " * 120
+        with patch.object(ui, "put") as put:
+            ui.draw_details(self.win, self.version, 0, 12, 40)
+        self.assertEqual(9, max(call.args[1] for call in put.call_args_list))
+        ui.upload_all.assert_not_called()
+
     def test_list_and_details(self):
         self.win.getch.side_effect = [ord(" "), ord("p")]
         self.assertEqual("publish", ui.addon_list(self.win, [self.addon], {}, ["error"]))

@@ -123,7 +123,7 @@ public final class PlantReach implements InteractionProvider {
         if (target == null) return;
         if (target.box != null) strm.touchnmotion.interaction.HandContacts.rememberPlant(context, arm, target.point, target.box);
         else strm.touchnmotion.interaction.HandContacts.forget(context, id(), arm);
-        out.add(Candidate.single(id(), Category.PASSIVE, PRIORITY, 0.5f, TIMING, arm, target.aim));
+        out.add(Candidate.single(id(), Category.PASSIVE, PRIORITY, 0.5f, TIMING, arm, new float[]{target.pitch, target.yaw}));
     }
 
     private static void trace(InteractionContext context, AbstractClientPlayer player, Selection selection,
@@ -139,8 +139,8 @@ public final class PlantReach implements InteractionProvider {
                     String.format("%.3f", player.getX()), String.format("%.3f", player.getZ()),
                     right == null ? "-" : String.format("%.3f %.3f %.3f", right.point.x, right.point.y, right.point.z),
                     left == null ? "-" : String.format("%.3f %.3f %.3f", left.point.x, left.point.y, left.point.z),
-                    right == null ? "-" : String.format("%.3f %.3f", right.aim[0], right.aim[1]),
-                    left == null ? "-" : String.format("%.3f %.3f", left.aim[0], left.aim[1]));
+                    right == null ? "-" : String.format("%.3f %.3f", right.pitch, right.yaw),
+                    left == null ? "-" : String.format("%.3f %.3f", left.pitch, left.yaw));
         }
     }
 
@@ -203,9 +203,9 @@ public final class PlantReach implements InteractionProvider {
     /** A plant broken or grown shows in the hands within this. */
     private static final long STALE_NANOS = 250_000_000L;
     private record Surface(Vec3 point, AABB box) {}
-    private record Reach(float[] aim, Vec3 point, AABB box) {
+    private record Reach(float pitch, float yaw, Vec3 point, AABB box) {
         Reach withoutSupport() {
-            return new Reach(aim, point, null);
+            return new Reach(pitch, yaw, point, null);
         }
     }
 
@@ -239,14 +239,14 @@ public final class PlantReach implements InteractionProvider {
             Vec3 point = nearestInField(player, plants, from, hanging, centre, side, ahead, lowest, highest);
             if (point == null || point.distanceTo(from) > arm) return null;
             IKResult result = OneBoneIK.solveXY(frame, shoulder, point, ARM, 0f, 0f);
-            return result == null ? null : new Reach(new float[]{result.x(), result.y()}, point, null);
+            return result == null ? null : new Reach(result.x(), result.y(), point, null);
         }
         Surface surface = nearest(player, plants, from, hanging, centre, side, ahead, lowest, highest, previous);
         if (surface == null) return null;
         Vec3 best = surface.point();
         if (best.distanceTo(from) > arm + 1e-6) return null;
         IKResult result = OneBoneIK.solveXY(frame, shoulder, best, ARM, 0f, 0f);
-        return result == null ? null : new Reach(new float[]{result.x(), result.y()}, best, surface.box());
+        return result == null ? null : new Reach(result.x(), result.y(), best, surface.box());
     }
 
     private static org.joml.Vector3d vector(Vec3 point) {
@@ -286,9 +286,6 @@ public final class PlantReach implements InteractionProvider {
     }
 
 
-    /** Blocks each way a field's top is followed from a plant; the hand looks no further. */
-    private static final int FIELD_REACH = 3;
-
     /**
      * The top of the field the plant at {@code pos} is part of: its own box grown over the plants
      * next to it that fill their blocks side to side and stand as high - first along one way, then
@@ -297,19 +294,10 @@ public final class PlantReach implements InteractionProvider {
      */
     private static AABB field(Map<BlockPos, AABB> plants, BlockPos pos, AABB box) {
         if (!fills(pos, box)) return box;
-        int minZ = pos.getZ(), maxZ = pos.getZ(), minX = pos.getX(), maxX = pos.getX();
-        while (pos.getZ() - minZ < FIELD_REACH && same(plants, new BlockPos(pos.getX(), pos.getY(), minZ - 1), box)) minZ--;
-        while (maxZ - pos.getZ() < FIELD_REACH && same(plants, new BlockPos(pos.getX(), pos.getY(), maxZ + 1), box)) maxZ++;
-        while (pos.getX() - minX < FIELD_REACH && strip(plants, minX - 1, pos.getY(), minZ, maxZ, box)) minX--;
-        while (maxX - pos.getX() < FIELD_REACH && strip(plants, maxX + 1, pos.getY(), minZ, maxZ, box)) maxX++;
-        return new AABB(minX, box.minY, minZ, maxX + 1, box.maxY, maxZ + 1);
-    }
-
-    private static boolean strip(Map<BlockPos, AABB> plants, int x, int y, int minZ, int maxZ, AABB like) {
-        for (int z = minZ; z <= maxZ; z++) {
-            if (!same(plants, new BlockPos(x, y, z), like)) return false;
-        }
-        return true;
+        int y = pos.getY();
+        CanopyExtent area = CanopyExtent.around(pos.getX(), pos.getZ(),
+                (x, z) -> same(plants, new BlockPos(x, y, z), box));
+        return new AABB(area.minX(), box.minY, area.minZ(), area.maxX(), box.maxY, area.maxZ());
     }
 
     private static boolean same(Map<BlockPos, AABB> plants, BlockPos pos, AABB like) {
@@ -318,7 +306,7 @@ public final class PlantReach implements InteractionProvider {
     }
 
     private static boolean fills(BlockPos pos, AABB box) {
-        return box.minX <= pos.getX() + 1e-3 && box.maxX >= pos.getX() + 1 - 1e-3 && box.minZ <= pos.getZ() + 1e-3 && box.maxZ >= pos.getZ() + 1 - 1e-3;
+        return CanopyExtent.fills(pos.getX(), pos.getZ(), box.minX, box.minZ, box.maxX, box.maxZ);
     }
 
     /** In a field: the point on a plant's top nearest to where the hand hangs, beside the body. */

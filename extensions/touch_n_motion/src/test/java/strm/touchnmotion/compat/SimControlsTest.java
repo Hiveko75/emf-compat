@@ -86,6 +86,24 @@ class SimControlsTest {
         assertEquals(presetKeys, typing.preset());
     }
 
+    static class Incomplete {
+        public static String getMode() { return "ACTIVE"; }
+    }
+
+    static class Broken {
+        private static final WeakReference<String> TYPEWRITER = new WeakReference<>("table");
+        public static String getMode() { throw new IllegalStateException(); }
+    }
+
+    @Test
+    void missingOrBrokenSimulatedApisDoNotSupplyAControl() {
+        assertNull(SimControls.throttle());
+        assertThrows(ClassNotFoundException.class, () -> new SimControls.Wheel(String.class));
+        assertNull(new SimControls.Typing(Incomplete.class).current());
+        assertNull(new SimControls.Typing(Broken.class).current());
+        assertEquals("table", Broken.TYPEWRITER.get());
+    }
+
     static class KeysOnly {
         public static int getPressedKeys() { return 1; }
     }

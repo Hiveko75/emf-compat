@@ -59,6 +59,11 @@ class CuriosAccessTest {
     }
 
     @Test
+    void missingCuriosIsReportedToTheOptionalIntegration() {
+        assertThrows(ClassNotFoundException.class, () -> new CuriosAccess(String.class));
+    }
+
+    @Test
     void partialApiIsRejectedAtLookup() {
         assertThrows(NoSuchMethodException.class, () ->
                 new CuriosAccess(getClass(), getClass(), getClass(), Object.class));
