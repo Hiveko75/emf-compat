@@ -19,11 +19,6 @@ public final class ShadowPass {
     private ShadowPass() {
     }
 
-    @FunctionalInterface
-    interface Classes {
-        Class<?> find(String name) throws ClassNotFoundException;
-    }
-
     private static final class Holder {
         static final ShadowPass SHADERS = resolve(Class::forName);
     }
@@ -63,7 +58,7 @@ public final class ShadowPass {
         }
     }
 
-    static ShadowPass resolve(Classes classes) {
+    static ShadowPass resolve(ModBinding.Classes classes) {
         ShadowPass result = new ShadowPass();
         MethodHandles.Lookup lookup = MethodHandles.publicLookup();
         for (String prefix : java.util.List.of("net.irisshaders.iris", "net.coderbot.iris")) {

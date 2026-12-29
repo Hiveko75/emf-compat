@@ -15,8 +15,6 @@ import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -45,19 +43,19 @@ public final class SubLevels {
 
         /** Stable identity and a fresh render transform for a retained contact. */
         public boolean same(Space other) { return other != null && sub == other.sub; }
-        public boolean valid() { return sub == null || !(boolean) call(removed, sub); }
+        public boolean valid() { return sub == null || !Holder.API.removed(sub); }
         public Space refresh() { return sub == null ? this : space(sub); }
         public Vec3 tickToWorld(Vec3 local) {
-            return sub == null ? local : (Vec3) call(toWorld, call(logicalPose, sub), local);
+            return sub == null ? local : Holder.API.toWorld(Holder.API.logicalPose(sub), local);
         }
 
         public Vec3 tickToLocal(Vec3 world) {
-            return sub == null ? world : (Vec3) call(toLocal, call(logicalPose, sub), world);
+            return sub == null ? world : Holder.API.toLocal(Holder.API.logicalPose(sub), world);
         }
 
         /** A direction of this space in the world, by the pose of the last tick. */
         public Vec3 tickDirectionToWorld(Vec3 local) {
-            return sub == null ? local : (Vec3) call(normalToWorld, call(logicalPose, sub), local);
+            return sub == null ? local : Holder.API.normalToWorld(Holder.API.logicalPose(sub), local);
         }
 
         public boolean isWorld() {
@@ -66,22 +64,22 @@ public final class SubLevels {
 
         /** A point of this space in the world. */
         public Vec3 toWorld(Vec3 local) {
-            return pose == null ? local : (Vec3) call(toWorld, pose, local);
+            return pose == null ? local : Holder.API.toWorld(pose, local);
         }
 
         /** A world point in this space. */
         public Vec3 toLocal(Vec3 world) {
-            return pose == null ? world : (Vec3) call(toLocal, pose, world);
+            return pose == null ? world : Holder.API.toLocal(pose, world);
         }
 
         /** A direction of this space in the world. */
         public Vec3 directionToWorld(Vec3 local) {
-            return pose == null ? local : (Vec3) call(normalToWorld, pose, local);
+            return pose == null ? local : Holder.API.normalToWorld(pose, local);
         }
 
         /** A world direction in this space. */
         public Vec3 directionToLocal(Vec3 world) {
-            return pose == null ? world : (Vec3) call(normalToLocal, pose, world);
+            return pose == null ? world : Holder.API.normalToLocal(pose, world);
         }
 
         /**
@@ -131,28 +129,28 @@ public final class SubLevels {
 
     public static final Space WORLD = new Space(null, null);
 
-    private static boolean looked, absent;
-    private static Object helper;
-    private static Method containing, intersecting, renderPose, toWorld, toLocal, normalToWorld, normalToLocal, logicalPose, removed;
-    private static Constructor<?> box;
-    private static Method tracking;
-    private static Class<?> trackingOwner, renderPoseOwner;
+    private static final class Holder {
+        static final SableAccess<Vec3> API = SableAccess.load(
+                Class::forName, Level.class, Vec3i.class, AABB.class, Vec3.class);
+    }
 
     private SubLevels() {
     }
 
     /** The space the block at {@code pos} is in. */
     public static Space at(Level level, BlockPos pos) {
-        if (!ready()) return WORLD;
-        Object sub = call(containing, helper, level, pos);
+        SableAccess<Vec3> api = Holder.API;
+        if (api == null) return WORLD;
+        Object sub = api.containing(level, pos);
         return sub == null ? WORLD : space(sub);
     }
 
     /** The sub-level Sable carries {@code entity} with - the one it stands on - or {@link #WORLD}. */
     public static Space tracking(Entity entity) {
-        if (!ready() || tracking == null || !trackingOwner.isInstance(entity)) return WORLD;
-        Object sub = call(tracking, entity);
-        return sub == null || !renderPoseOwner.isInstance(sub) ? WORLD : space(sub);
+        SableAccess<Vec3> api = Holder.API;
+        if (api == null) return WORLD;
+        Object sub = api.tracking(entity);
+        return sub == null ? WORLD : space(sub);
     }
 
     /**
@@ -173,9 +171,9 @@ public final class SubLevels {
     public static List<Space> around(Level level, AABB area) {
         List<Space> spaces = new ArrayList<>(2);
         spaces.add(WORLD);
-        if (!ready()) return spaces;
-        Object bounds = newInstance(box, area);
-        for (Object sub : (Iterable<?>) call(intersecting, helper, level, bounds)) spaces.add(space(sub));
+        SableAccess<Vec3> api = Holder.API;
+        if (api == null) return spaces;
+        for (Object sub : api.around(level, area)) spaces.add(space(sub));
         // A craft up in the open sky: the world around it is air, nothing a ray there could hit, so
         // it is not looked into - every look around a craft cast its rays twice, into each.
         if (spaces.size() > 1 && air(level, area)) spaces.remove(0);
@@ -215,60 +213,6 @@ public final class SubLevels {
             spacesTick = tick;
             spacesPartial = partial;
         }
-        return SPACES.computeIfAbsent(sub, s -> new Space(call(renderPose, s, partial), s));
-    }
-
-    private static boolean ready() {
-        if (!looked) {
-            absent = true;
-            looked = true;
-            try {
-                helper = Class.forName("dev.ryanhcode.sable.Sable").getField("HELPER").get(null);
-                Class<?> boxClass = Class.forName("dev.ryanhcode.sable.companion.math.BoundingBox3d");
-                Class<?> boxInterface = Class.forName("dev.ryanhcode.sable.companion.math.BoundingBox3dc");
-                Class<?> pose = Class.forName("dev.ryanhcode.sable.companion.math.Pose3dc");
-                containing = helper.getClass().getMethod("getContaining", Level.class, Vec3i.class);
-                intersecting = helper.getClass().getMethod("getAllIntersecting", Level.class, boxInterface);
-                box = boxClass.getConstructor(AABB.class);
-                renderPoseOwner = Class.forName("dev.ryanhcode.sable.sublevel.ClientSubLevel");
-                renderPose = renderPoseOwner.getMethod("renderPose", float.class);
-                try {
-                    trackingOwner = Class.forName("dev.ryanhcode.sable.mixinterface.entity.entity_sublevel_collision.EntityMovementExtension");
-                    tracking = trackingOwner.getMethod("sable$getTrackingSubLevel");
-                } catch (ReflectiveOperationException e) {
-                    LOGGER.info("[SubLevels] no tracking sub-level in this Sable; the support is found by the blocks under the feet");
-                }
-                Class<?> subClass = Class.forName("dev.ryanhcode.sable.sublevel.SubLevel");
-                logicalPose = subClass.getMethod("logicalPose");
-                removed = subClass.getMethod("isRemoved");
-                toWorld = pose.getMethod("transformPosition", Vec3.class);
-                toLocal = pose.getMethod("transformPositionInverse", Vec3.class);
-                normalToWorld = pose.getMethod("transformNormal", Vec3.class);
-                normalToLocal = pose.getMethod("transformNormalInverse", Vec3.class);
-                absent = false;
-            } catch (ClassNotFoundException missing) {
-                absent = true;
-            } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
-                LOGGER.warn("[SubLevels] Sable is there but its API is not as expected; craft are left out", e);
-                absent = true;
-            }
-        }
-        return !absent;
-    }
-
-    private static Object call(Method method, Object target, Object... args) {
-        try {
-            return method.invoke(target, args);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("Sable " + method.getName() + " failed", e);
-        }
-    }
-
-    private static Object newInstance(Constructor<?> constructor, Object... args) {
-        try {
-            return constructor.newInstance(args);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("Sable bounding box failed", e);
-        }
+        return SPACES.computeIfAbsent(sub, s -> new Space(Holder.API.renderPose(s, partial), s));
     }
 }

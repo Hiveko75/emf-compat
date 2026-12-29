@@ -9,6 +9,11 @@ import java.util.Objects;
  */
 public final class ModBinding<T> {
     @FunctionalInterface
+    public interface Classes {
+        Class<?> find(String name) throws ClassNotFoundException;
+    }
+
+    @FunctionalInterface
     public interface Lookup<T> {
         T resolve() throws ReflectiveOperationException;
     }
