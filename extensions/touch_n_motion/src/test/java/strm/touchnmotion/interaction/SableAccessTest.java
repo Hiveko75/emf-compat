@@ -1,5 +1,6 @@
 package strm.touchnmotion.interaction;
 
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 import strm.touchnmotion.compat.ModBinding;
 
@@ -48,6 +49,10 @@ class SableAccessTest {
         public Double transformPositionInverse(Double p) { return (p - offset) / 2; }
         public Double transformNormal(Double n) { return n * 2; }
         public Double transformNormalInverse(Double n) { return n / 2; }
+        public Vec3 transformPosition(Vec3 p) { return p.scale(2).add(offset, 0, 0); }
+        public Vec3 transformPositionInverse(Vec3 p) { return p.subtract(offset, 0, 0).scale(.5); }
+        public Vec3 transformNormal(Vec3 n) { return n.scale(2); }
+        public Vec3 transformNormalInverse(Vec3 n) { return n.scale(.5); }
     }
 
     static class Rider {
@@ -70,6 +75,31 @@ class SableAccessTest {
 
     private static SableAccess<Double> load(ModBinding.Classes types) {
         return SableAccess.load(types, Craft.class, String.class, int.class, Double.class);
+    }
+
+    @Test
+    void retainedContactsUseLogicalAndRenderTransformsInTheCorrectSpace() {
+        var api = SableAccess.load(SableAccessTest::find, Craft.class, String.class, int.class, Vec3.class);
+        assertNotNull(api);
+        var craft = new Craft();
+        var space = new SubLevels.Space(api.renderPose(craft, .25f), craft, api);
+        var later = new SubLevels.Space(api.renderPose(craft, .75f), craft, api);
+        assertTrue(space.same(later));
+        assertFalse(space.same(null));
+        assertFalse(space.same(SubLevels.WORLD));
+        assertTrue(space.valid());
+        assertFalse(space.isWorld());
+        var point = new Vec3(2, 1, -3);
+        assertEquals(new Vec3(14.25, 2, -6), space.toWorld(point));
+        assertEquals(new Vec3(14.75, 2, -6), later.toWorld(point));
+        assertEquals(point, space.toLocal(space.toWorld(point)));
+        assertEquals(new Vec3(14, 2, -6), space.tickToWorld(point));
+        assertEquals(point, space.tickToLocal(space.tickToWorld(point)));
+        assertEquals(point.scale(2), space.tickDirectionToWorld(point));
+        assertEquals(point.scale(2), space.directionToWorld(point));
+        assertEquals(point, space.directionToLocal(space.directionToWorld(point)));
+        craft.remove();
+        assertFalse(space.valid());
     }
 
     @Test

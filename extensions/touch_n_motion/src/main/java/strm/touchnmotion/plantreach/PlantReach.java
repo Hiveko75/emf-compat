@@ -202,7 +202,7 @@ public final class PlantReach implements InteractionProvider {
 
     /** A plant broken or grown shows in the hands within this. */
     private static final long STALE_NANOS = 250_000_000L;
-    private record Surface(Vec3 point, AABB box) {}
+    record Surface(Vec3 point, AABB box) {}
     private record Reach(float pitch, float yaw, Vec3 point, AABB box) {
         Reach withoutSupport() {
             return new Reach(pitch, yaw, point, null);
@@ -236,12 +236,12 @@ public final class PlantReach implements InteractionProvider {
         BlockPos standing = BlockPos.containing(player.getX(), player.getY() + .3, player.getZ());
         AABB under = plants.get(standing);
         if (under != null && !fills(standing, under)) {
-            Vec3 point = nearestInField(player, plants, from, hanging, centre, side, ahead, lowest, highest);
+            Vec3 point = nearestInField(player.getBoundingBox(), plants, from, hanging, centre, side, ahead, lowest, highest);
             if (point == null || point.distanceTo(from) > arm) return null;
             IKResult result = OneBoneIK.solveXY(frame, shoulder, point, ARM, 0f, 0f);
             return result == null ? null : new Reach(result.x(), result.y(), point, null);
         }
-        Surface surface = nearest(player, plants, from, hanging, centre, side, ahead, lowest, highest, previous);
+        Surface surface = nearest(player.getBoundingBox(), plants, from, hanging, centre, side, ahead, lowest, highest, previous);
         if (surface == null) return null;
         Vec3 best = surface.point();
         if (best.distanceTo(from) > arm + 1e-6) return null;
@@ -261,9 +261,9 @@ public final class PlantReach implements InteractionProvider {
      * The point on a plant's top nearest to where the hand hangs, on its side, ahead or beside but
      * not behind, and not under the body.
      */
-    private static Surface nearest(AbstractClientPlayer player, Map<BlockPos, AABB> plants, Vec3 from, Vec3 hanging, Vec3 centre,
+    static Surface nearest(AABB body, Map<BlockPos, AABB> plants, Vec3 from, Vec3 hanging, Vec3 centre,
                                 Vec3 side, Vec3 ahead, double lowest, double highest, Vec3 previous) {
-        AABB footprint = player.getBoundingBox().inflate(BODY_MARGIN, 0, BODY_MARGIN);
+        AABB footprint = body.inflate(BODY_MARGIN, 0, BODY_MARGIN);
         BlockPos feet = BlockPos.containing(hanging);
         CanopySearch search = new CanopySearch(vector(from), vector(hanging), vector(centre),
                 vector(side), vector(ahead), previous == null ? null : vector(previous), bounds(footprint));
@@ -310,9 +310,9 @@ public final class PlantReach implements InteractionProvider {
     }
 
     /** In a field: the point on a plant's top nearest to where the hand hangs, beside the body. */
-    private static Vec3 nearestInField(AbstractClientPlayer player, Map<BlockPos, AABB> plants, Vec3 from, Vec3 hanging, Vec3 centre,
+    static Vec3 nearestInField(AABB body, Map<BlockPos, AABB> plants, Vec3 from, Vec3 hanging, Vec3 centre,
                                 Vec3 side, Vec3 ahead, double lowest, double highest) {
-        AABB footprint = player.getBoundingBox().inflate(BODY_MARGIN, 0, BODY_MARGIN);
+        AABB footprint = body.inflate(BODY_MARGIN, 0, BODY_MARGIN);
         BlockPos feet = BlockPos.containing(hanging);
         Vec3 best = null;
         double bestDistance = Double.MAX_VALUE;

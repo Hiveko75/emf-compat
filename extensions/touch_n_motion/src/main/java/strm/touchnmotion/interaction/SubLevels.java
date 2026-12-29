@@ -36,26 +36,29 @@ public final class SubLevels {
         private final Object pose;
         private final Object sub;
 
-        private Space(Object pose, Object sub) {
+        private final SableAccess<Vec3> access;
+
+        Space(Object pose, Object sub, SableAccess<Vec3> access) {
+            this.access = access;
             this.pose = pose;
             this.sub = sub;
         }
 
         /** Stable identity and a fresh render transform for a retained contact. */
         public boolean same(Space other) { return other != null && sub == other.sub; }
-        public boolean valid() { return sub == null || !Holder.API.removed(sub); }
+        public boolean valid() { return sub == null || !access.removed(sub); }
         public Space refresh() { return sub == null ? this : space(sub); }
         public Vec3 tickToWorld(Vec3 local) {
-            return sub == null ? local : Holder.API.toWorld(Holder.API.logicalPose(sub), local);
+            return sub == null ? local : access.toWorld(access.logicalPose(sub), local);
         }
 
         public Vec3 tickToLocal(Vec3 world) {
-            return sub == null ? world : Holder.API.toLocal(Holder.API.logicalPose(sub), world);
+            return sub == null ? world : access.toLocal(access.logicalPose(sub), world);
         }
 
         /** A direction of this space in the world, by the pose of the last tick. */
         public Vec3 tickDirectionToWorld(Vec3 local) {
-            return sub == null ? local : Holder.API.normalToWorld(Holder.API.logicalPose(sub), local);
+            return sub == null ? local : access.normalToWorld(access.logicalPose(sub), local);
         }
 
         public boolean isWorld() {
@@ -64,22 +67,22 @@ public final class SubLevels {
 
         /** A point of this space in the world. */
         public Vec3 toWorld(Vec3 local) {
-            return pose == null ? local : Holder.API.toWorld(pose, local);
+            return pose == null ? local : access.toWorld(pose, local);
         }
 
         /** A world point in this space. */
         public Vec3 toLocal(Vec3 world) {
-            return pose == null ? world : Holder.API.toLocal(pose, world);
+            return pose == null ? world : access.toLocal(pose, world);
         }
 
         /** A direction of this space in the world. */
         public Vec3 directionToWorld(Vec3 local) {
-            return pose == null ? local : Holder.API.normalToWorld(pose, local);
+            return pose == null ? local : access.normalToWorld(pose, local);
         }
 
         /** A world direction in this space. */
         public Vec3 directionToLocal(Vec3 world) {
-            return pose == null ? world : Holder.API.normalToLocal(pose, world);
+            return pose == null ? world : access.normalToLocal(pose, world);
         }
 
         /**
@@ -127,7 +130,7 @@ public final class SubLevels {
                 worldLength, from.distanceTo(to), from, to, space);
     }
 
-    public static final Space WORLD = new Space(null, null);
+    public static final Space WORLD = new Space(null, null, null);
 
     private static final class Holder {
         static final SableAccess<Vec3> API = SableAccess.load(
@@ -213,6 +216,6 @@ public final class SubLevels {
             spacesTick = tick;
             spacesPartial = partial;
         }
-        return SPACES.computeIfAbsent(sub, s -> new Space(Holder.API.renderPose(s, partial), s));
+        return SPACES.computeIfAbsent(sub, s -> new Space(Holder.API.renderPose(s, partial), s, Holder.API));
     }
 }
