@@ -80,6 +80,10 @@ repositories {
     }
 }
 
+configurations {
+    mockitoAgent
+}
+
 dependencies {
     implementation project(n.core)
     compileOnly n.emf
@@ -87,6 +91,8 @@ dependencies {
 
     // Headless tests, including the world-space fallback with Minecraft value types.
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testImplementation 'org.mockito:mockito-core:5.21.0'
+    mockitoAgent('org.mockito:mockito-core:5.21.0') { transitive = false }
     testImplementation 'org.joml:joml:1.10.5' // Verify IK against the renderer's quaternion transform.
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     // Headless tests exercise optional API failures without Minecraft's logging runtime.
@@ -96,9 +102,12 @@ dependencies {
 // ModDev supplies the game types to main. Use those same types for the headless tests.
 sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
 sourceSets.test.runtimeClasspath += sourceSets.main.compileClasspath
+sourceSets.test.java.srcDir(new File(n.root, 'src/test/neoforge/java'))
 
 tasks.named('test', Test) {
     useJUnitPlatform()
+    def agent = configurations.mockitoAgent
+    jvmArgumentProviders.add({ ["-javaagent:" + agent.singleFile.absolutePath] } as org.gradle.process.CommandLineArgumentProvider)
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {

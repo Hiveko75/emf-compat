@@ -128,7 +128,7 @@ public final class ClientHands {
         return false;
     }
 
-    private static HandsState capture(Minecraft mc, LocalPlayer player) {
+    static HandsState capture(Minecraft mc, LocalPlayer player) {
         HandTarget.Controls input = new HandTarget.Controls();
         boolean playing = Platform.screen() == null;
         input.buttons(player.onGround(), playing && mc.options.keyUse.isDown(), playing && mc.options.keyAttack.isDown());

@@ -208,7 +208,7 @@ public final class LookAt implements InteractionProvider {
                 : state.weight.value > 0.02f || Math.abs(state.turn.value) > 0.02f ? "back" : "camera");
     }
 
-    private static LivingEntity select(AbstractClientPlayer player, IKFrame frame, State state, boolean skip,
+    static LivingEntity select(AbstractClientPlayer player, IKFrame frame, State state, boolean skip,
                                        boolean steps, long now) {
         LivingEntity target = null;
         if (skip || player.isSleeping()) {
@@ -295,7 +295,7 @@ public final class LookAt implements InteractionProvider {
         return best;
     }
 
-    private static boolean visibleTarget(AbstractClientPlayer player, LivingEntity e,
+    static boolean visibleTarget(AbstractClientPlayer player, LivingEntity e,
                                          net.minecraft.client.Minecraft minecraft) {
         if (e == player || !e.isAlive() || e.isInvisible() || e.isSpectator() || !wanted(e)) return false;
         // A free camera can be a separate invisible player at the camera position.

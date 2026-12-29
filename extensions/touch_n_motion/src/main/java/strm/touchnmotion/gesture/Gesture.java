@@ -473,7 +473,7 @@ public abstract class Gesture implements InteractionProvider {
      * its target as a critically damped spring - it starts moving the frame it is asked to, eases
      * into place, and a change of mind half way is one curve, not two joined.
      */
-    private void spring(Play play, float dt) {
+    final void spring(Play play, float dt) {
         float target = springTarget(play, dt);
         play.advance(target, dt);
     }

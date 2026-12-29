@@ -56,7 +56,7 @@ public final class InteractionRuntime {
         BY_ID.put(provider.id(), provider);
     }
 
-    private static final class Slot {
+    static final class Slot {
         String owner;
         Candidate.Timing timing;
         float[] aim;
@@ -76,7 +76,7 @@ public final class InteractionRuntime {
 
     }
 
-    private static final class PlayerState {
+    static final class PlayerState {
         final Map<Effector, Slot> slots = new EnumMap<>(Effector.class);
         final Map<String, Object> data = new HashMap<>();
         final Map<String, String> decided = new HashMap<>();
@@ -118,6 +118,51 @@ public final class InteractionRuntime {
         List<Candidate> candidates = new ArrayList<>();
         InteractionContext context = new InteractionContext(player, frame, now, dt, state.data, state.decided);
         boolean off = !EMFCompatCore.isCompatEnabled() || EMFCompatCore.isLocalPlayerInFirstPerson(uuid);
+        collect(context, uuid, off, candidates);
+
+        Set<Effector> reserved = reservations(player, state, candidates, context);
+        Map<Effector, Candidate> owners = resolve(state, candidates, reserved);
+        for (Effector effector : Effector.values()) {
+            Slot slot = state.slots.get(effector);
+            Candidate owner = owners.get(effector);
+            if (owner != null) {
+                String previous = slot.owner;
+                if (take(slot, owner, effector, dt)) log(player, effector.part + ": " + previous + " -> " + owner.source());
+            } else {
+                boolean clearance = effector.isArm() && strm.touchnmotion.wallhand.WallSqueeze.isActive(uuid);
+                release(slot, dt, reserved.contains(effector), off, clearance, state.decided);
+            }
+            slot.handoff = Math.max(0, slot.handoff - dt);
+            slot.poseHandoff = Math.max(0, slot.poseHandoff - dt);
+        }
+        reportDecisions(player, state, reserved);
+    }
+
+    private static Set<Effector> reservations(AbstractClientPlayer player, PlayerState state,
+                                               List<Candidate> candidates, InteractionContext context) {
+        int swingStart = player.tickCount - strm.touchnmotion.platform.Platform.swingTime(player);
+        if (strm.touchnmotion.platform.Platform.swinging(player) && context.armsClaimed()) state.claimedSwingStart = swingStart;
+        // WATUT's screen pose gives way to whatever here wants an arm - its addon steps aside while
+        // this mod holds a part ({@code tnm_*} states). Weapons and other addons' poses keep theirs.
+        boolean overWatut = wantsArm(candidates);
+        // A background pose of another addon - a weapon stance, priority below 0 - lends an arm to what
+        // is done on purpose (a button, a lever, a block, a gesture), never to a hand that just rests somewhere.
+        if (backgroundPoseOnly(player.getUUID(), overWatut ? "watut" : ""))
+            candidates.removeIf(candidate -> candidate.category().base < Category.USE.base
+                    && (candidate.aims().containsKey(Effector.RIGHT_ARM) || candidate.aims().containsKey(Effector.LEFT_ARM)));
+        return reserved(player, overWatut, context.armsClaimed()
+                || strm.touchnmotion.platform.Platform.swinging(player) && state.claimedSwingStart == swingStart);
+    }
+
+    static Map<Effector, Candidate> resolve(PlayerState state, List<Candidate> candidates, Set<Effector> reserved) {
+        Map<Effector, String> holders = new EnumMap<>(Effector.class);
+        state.slots.forEach((effector, slot) -> {
+            if (slot.owner != null) holders.put(effector, slot.owner);
+        });
+        return Arbiter.resolve(candidates, reserved, holders);
+    }
+
+    private static void collect(InteractionContext context, UUID uuid, boolean off, List<Candidate> candidates) {
         for (InteractionProvider provider : PROVIDERS) {
             context.enter(provider.id());
             if (off || !provider.isEnabled()) {
@@ -139,91 +184,81 @@ public final class InteractionRuntime {
                 logOnce(provider.id(), t);
             }
         }
+    }
 
-        int swingStart = player.tickCount - strm.touchnmotion.platform.Platform.swingTime(player);
-        if (strm.touchnmotion.platform.Platform.swinging(player) && context.armsClaimed()) state.claimedSwingStart = swingStart;
-        // WATUT's screen pose gives way to whatever here wants an arm - its addon steps aside while
-        // this mod holds a part ({@code tnm_*} states). Weapons and other addons' poses keep theirs.
-        boolean overWatut = wantsArm(candidates);
-        // A background pose of another addon - a weapon stance, priority below 0 - lends an arm to what
-        // is done on purpose (a button, a lever, a block, a gesture), never to a hand that just rests somewhere.
-        if (backgroundPoseOnly(player.getUUID(), overWatut ? "watut" : ""))
-            candidates.removeIf(candidate -> candidate.category().base < Category.USE.base
-                    && (candidate.aims().containsKey(Effector.RIGHT_ARM) || candidate.aims().containsKey(Effector.LEFT_ARM)));
-        Set<Effector> reserved = reserved(player, overWatut, context.armsClaimed()
-                || strm.touchnmotion.platform.Platform.swinging(player) && state.claimedSwingStart == swingStart);
-        Map<Effector, String> holders = new EnumMap<>(Effector.class);
-        state.slots.forEach((effector, slot) -> {
-            if (slot.owner != null) holders.put(effector, slot.owner);
-        });
-        Map<Effector, Candidate> owners = Arbiter.resolve(candidates, reserved, holders);
-
-        for (Effector effector : Effector.values()) {
-            Slot slot = state.slots.get(effector);
-            Candidate owner = owners.get(effector);
-            if (owner != null) {
-                float[] target = owner.aims().get(effector);
-                if (!owner.source().equals(slot.owner) || !java.util.Objects.equals(owner.target(), slot.target)
-                        || slot.releasing) {
-                    if (slot.owner != null && slot.weight > 1e-3f) {
-                        slot.handoff = HANDOFF_SECONDS;
-                        slot.poseHandoff = HANDOFF_SECONDS * Math.log(1000);
-                        if (slot.releasing && slot.finalDelta != null) {
-                            float k = slot.release.remaining();
-                            for (int i = 3; i < 6; i++) slot.finalDelta[i] *= k;
-                            if (slot.drawnRotation != null) slot.finalRotation = slot.drawnRotation.clone();
-                        }
-                        log(player, effector.part + ": " + slot.owner + " -> " + owner.source());
-                    }
-                    slot.owner = owner.source();
-                    slot.target = owner.target();
-                }
-                slot.releasing = false;
-                slot.release.cancel();
-                slot.releaseReason = null;
-                slot.handoffBlend = slot.poseHandoff > 0 ? Smoothing.follow(dt, HANDOFF_SECONDS) : 1;
-                slot.timing = owner.timing();
-                slot.swing = owner.swing();
-                if (slot.aim == null || slot.weight < 1e-3f) {
-                    slot.aim = target.clone();
-                } else {
-                    double tau = Math.max(owner.timing().aimSeconds(), slot.handoff);
-                    float k = Smoothing.follow(dt, tau);
-                    slot.aim[0] += IKMath.wrap(target[0] - slot.aim[0]) * k;
-                    slot.aim[1] += IKMath.wrap(target[1] - slot.aim[1]) * k;
-                }
-                slot.weight += (1f - slot.weight) * Smoothing.fadeIn(dt, owner.timing().fadeIn());
-            } else {
-                double fadeOut = slot.timing == null ? 0.1 : slot.timing.fadeOut();
-                if (slot.owner != null && !slot.releasing) {
-                    slot.releasing = true;
-                    slot.releaseReason = reserved.contains(effector) ? "occupied" : state.decided.getOrDefault(slot.owner, "target-lost");
-                    slot.release.start(fadeOut);
-                }
-                if (slot.releasing) slot.release.advance(dt);
-                slot.weight -= slot.weight * Smoothing.fadeOut(dt, fadeOut / ContactRelease.SPEED);
-                // An item-use pose or another addon must own an occupied arm immediately.
-                boolean clearance = effector.isArm() && strm.touchnmotion.wallhand.WallSqueeze.isActive(uuid);
-                // A hold given no fade-out is let go of at once: stepping out of a boat, the hands do not trail after the paddles.
-                if (reserved.contains(effector) || off || clearance || fadeOut <= 0) {
-                    if (clearance) slot.releaseReason = "clearance";
-                    slot.release.cancel();
-                    slot.weight = 0;
-                }
-                if (slot.weight < 1e-3f && slot.release.remaining() == 0) {
-                    slot.weight = 0f;
-                    slot.owner = null;
-                    slot.target = null;
-                    slot.finalDelta = null;
-                    slot.finalRotation = null;
-                    slot.drawnRotation = null;
-                    slot.releasing = false;
-                }
+    /** Return true when a visible hand switched owner, target or direction of travel. */
+    static boolean take(Slot slot, Candidate owner, Effector effector, double dt) {
+        float[] target = owner.aims().get(effector);
+        boolean switched = false;
+        if (!owner.source().equals(slot.owner) || !java.util.Objects.equals(owner.target(), slot.target)
+                || slot.releasing) {
+            if (slot.owner != null && slot.weight > 1e-3f) {
+                startHandoff(slot);
+                switched = true;
             }
-            slot.handoff = Math.max(0, slot.handoff - dt);
-            slot.poseHandoff = Math.max(0, slot.poseHandoff - dt);
+            slot.owner = owner.source();
+            slot.target = owner.target();
         }
+        slot.releasing = false;
+        slot.release.cancel();
+        slot.releaseReason = null;
+        slot.handoffBlend = slot.poseHandoff > 0 ? Smoothing.follow(dt, HANDOFF_SECONDS) : 1;
+        slot.timing = owner.timing();
+        slot.swing = owner.swing();
+        if (slot.aim == null || slot.weight < 1e-3f) {
+            slot.aim = target.clone();
+        } else {
+            double tau = Math.max(owner.timing().aimSeconds(), slot.handoff);
+            float k = Smoothing.follow(dt, tau);
+            slot.aim[0] += IKMath.wrap(target[0] - slot.aim[0]) * k;
+            slot.aim[1] += IKMath.wrap(target[1] - slot.aim[1]) * k;
+        }
+        slot.weight += (1f - slot.weight) * Smoothing.fadeIn(dt, owner.timing().fadeIn());
+        return switched;
+    }
 
+    private static void startHandoff(Slot slot) {
+        slot.handoff = HANDOFF_SECONDS;
+        slot.poseHandoff = HANDOFF_SECONDS * Math.log(1000);
+        if (!slot.releasing || slot.finalDelta == null) return;
+        float k = slot.release.remaining();
+        for (int i = 3; i < 6; i++) slot.finalDelta[i] *= k;
+        if (slot.drawnRotation != null) slot.finalRotation = slot.drawnRotation.clone();
+    }
+
+    static void release(Slot slot, double dt, boolean reserved, boolean off, boolean clearance,
+                        Map<String, String> decisions) {
+        double fadeOut = withdraw(slot, dt, reserved, decisions);
+        // Occupied arms and collisions take priority. A zero fade releases the paddles immediately.
+        if (reserved || off || clearance || fadeOut <= 0) {
+            if (clearance) slot.releaseReason = "clearance";
+            slot.release.cancel();
+            slot.weight = 0;
+        }
+        if (slot.weight < 1e-3f && slot.release.remaining() == 0) {
+            slot.weight = 0f;
+            slot.owner = null;
+            slot.target = null;
+            slot.finalDelta = null;
+            slot.finalRotation = null;
+            slot.drawnRotation = null;
+            slot.releasing = false;
+        }
+    }
+
+    private static double withdraw(Slot slot, double dt, boolean reserved, Map<String, String> decisions) {
+        double fadeOut = slot.timing == null ? 0.1 : slot.timing.fadeOut();
+        if (slot.owner != null && !slot.releasing) {
+            slot.releasing = true;
+            slot.releaseReason = reserved ? "occupied" : decisions.getOrDefault(slot.owner, "target-lost");
+            slot.release.start(fadeOut);
+        }
+        if (slot.releasing) slot.release.advance(dt);
+        slot.weight -= slot.weight * Smoothing.fadeOut(dt, fadeOut / ContactRelease.SPEED);
+        return fadeOut;
+    }
+
+    private static void reportDecisions(AbstractClientPlayer player, PlayerState state, Set<Effector> reserved) {
         for (Map.Entry<String, String> e : state.decided.entrySet()) {
             if (!e.getValue().equals(state.logged.get(e.getKey()))) {
                 if (DebugLog.decisions()) {
@@ -311,42 +346,83 @@ public final class InteractionRuntime {
                                      float frame, boolean mainModel) {
         PlayerState state = STATES.fresh(uuid);
         if (state == null) return;
+        boolean blocked = !state.paused && strm.touchnmotion.wallhand.WallSqueeze.isActive(uuid);
+        finishSupport(state, parts, base, frame, mainModel, blocked, InteractionRuntime::provider);
+    }
+
+    static void finishSupport(PlayerState state, Function<String, ModelPart> parts, Map<String, float[]> base,
+                              float frame, boolean mainModel, boolean blocked,
+                              Function<String, InteractionProvider> providers) {
         boolean capture = mainModel && !state.paused && state.bodyFrame != frame;
-        // Collision clearance is always evaluated at the current wall, never replayed from a lost grip.
-        if (!state.paused && strm.touchnmotion.wallhand.WallSqueeze.isActive(uuid)) {
-            if (capture) { state.bodyDelta.clear(); state.bodyOwner = null; state.bodyFrame = frame; }
+        // Collision clearance uses the current wall, never a lost grip.
+        if (blocked) {
+            if (capture) clearSupport(state, frame);
             return;
         }
-        Slot held = null, retiring = null;
+        Slot held = heldHand(state);
+        InteractionProvider heldBy = held == null ? null : providers.apply(held.owner);
+        if (!state.paused && heldBy != null && heldBy.holdsBody()) {
+            if (capture) captureSupport(state, parts, base, held.owner);
+        } else if (!replaySupport(state, parts, base, held) && capture) {
+            clearSupport(state, frame);
+            return;
+        }
+        if (capture) state.bodyFrame = frame;
+    }
+
+    private static boolean replaySupport(PlayerState state, Function<String, ModelPart> parts,
+                                         Map<String, float[]> base, Slot held) {
+        if (state.bodyDelta.isEmpty() || !state.paused && held != null) return false;
+        Slot retiring = retiringHand(state);
+        if (!state.paused && retiring == null) return false;
+        restoreSupport(state, parts, base, retiring == null ? 1 : retiring.release.supportRemaining());
+        return true;
+    }
+
+    private static Slot heldHand(PlayerState state) {
+        // Preserve the left hand's precedence when both hands are currently held.
+        Slot left = state.slots.get(Effector.LEFT_ARM);
+        if (left.owner != null && !left.releasing) return left;
+        Slot right = state.slots.get(Effector.RIGHT_ARM);
+        return right.owner != null && !right.releasing ? right : null;
+    }
+
+    private static Slot retiringHand(PlayerState state) {
+        Slot retiring = null;
         for (Effector hand : new Effector[]{Effector.RIGHT_ARM, Effector.LEFT_ARM}) {
             Slot slot = state.slots.get(hand);
-            if (slot.owner == null) continue;
-            if (!slot.releasing) held = slot;
-            else if (slot.owner.equals(state.bodyOwner) && (retiring == null || slot.release.supportRemaining() > retiring.release.supportRemaining())) retiring = slot;
+            if (!slot.releasing || slot.owner == null || !slot.owner.equals(state.bodyOwner)) continue;
+            if (retiring == null || slot.release.supportRemaining() > retiring.release.supportRemaining()) retiring = slot;
         }
-        InteractionProvider heldBy = held == null ? null : provider(held.owner);
-        if (!state.paused && heldBy != null && heldBy.holdsBody()) {
-            if (capture) {
-                state.bodyOwner = held.owner;
-                for (var e : base.entrySet()) {
-                    ModelPart p = parts.apply(e.getKey());
-                    float[] b = e.getValue();
-                    state.bodyDelta.put(e.getKey(), new float[]{IKMath.wrap(p.xRot - b[0]), IKMath.wrap(p.yRot - b[1]), IKMath.wrap(p.zRot - b[2]), p.x - b[3], p.y - b[4], p.z - b[5]});
-                }
-            }
-        } else if ((state.paused || held == null && retiring != null) && !state.bodyDelta.isEmpty()) {
-            float k = state.paused ? (retiring == null ? 1 : retiring.release.supportRemaining()) : retiring.release.supportRemaining();
-            for (var e : base.entrySet()) {
-                float[] d = state.bodyDelta.get(e.getKey()), b = e.getValue();
-                ModelPart p = parts.apply(e.getKey());
-                if (d == null || p == null) continue;
-                if (!e.getKey().endsWith("arm")) { p.xRot = b[0] + d[0] * k; p.yRot = b[1] + d[1] * k; p.zRot = b[2] + d[2] * k; }
-                p.x = b[3] + d[3] * k;
-                p.y = b[4] + d[4] * k;
-                p.z = b[5] + d[5] * k;
-            }
-        } else if (capture) { state.bodyDelta.clear(); state.bodyOwner = null; }
-        if (capture) state.bodyFrame = frame;
+        return retiring;
+    }
+
+    private static void clearSupport(PlayerState state, float frame) {
+        state.bodyOwner = null;
+        state.bodyDelta.clear();
+        state.bodyFrame = frame;
+    }
+
+    private static void captureSupport(PlayerState state, Function<String, ModelPart> parts,
+                                       Map<String, float[]> base, String owner) {
+        state.bodyOwner = owner;
+        state.bodyDelta.keySet().retainAll(base.keySet());
+        for (var entry : base.entrySet()) {
+            String name = entry.getKey();
+            ModelPart part = parts.apply(name);
+            if (part == null) state.bodyDelta.remove(name);
+            else state.bodyDelta.put(name, delta(part, entry.getValue()));
+        }
+    }
+
+    private static void restoreSupport(PlayerState state, Function<String, ModelPart> parts,
+                                       Map<String, float[]> base, float weight) {
+        for (var entry : base.entrySet()) {
+            String name = entry.getKey();
+            float[] saved = state.bodyDelta.get(name);
+            ModelPart part = parts.apply(name);
+            if (saved != null && part != null) applyDelta(part, entry.getValue(), saved, weight, !name.endsWith("arm"));
+        }
     }
 
     /** Pose just before the arm solvers. This includes the current breathing/torso/feet pose. */
@@ -373,35 +449,56 @@ public final class InteractionRuntime {
             ModelPart p = parts.apply(entry.getKey().part);
             float[] b = entry.getValue();
             if (p == null || slot.owner == null) continue;
-            float[] delta = {IKMath.wrap(p.xRot - b[0]), IKMath.wrap(p.yRot - b[1]), IKMath.wrap(p.zRot - b[2]), p.x - b[3], p.y - b[4], p.z - b[5]};
-            if ((slot.releasing || state.paused) && slot.finalDelta != null) {
-                float k = slot.releasing ? slot.release.remaining() : 1;
-                for (int i = 0; i < 6; i++) delta[i] = i < 3 && slot.finalRotation != null
-                        ? IKMath.wrap(slot.finalRotation[i] - b[i]) * k : slot.finalDelta[i] * k;
-            } else if (slot.poseHandoff > 0 && slot.finalDelta != null) {
-                if (!capture) delta = slot.finalDelta.clone();
-                else {
-                    float[] previous = slot.finalDelta.clone();
-                    if (slot.finalRotation != null) for (int i = 0; i < 3; i++) previous[i] = IKMath.wrap(slot.finalRotation[i] - b[i]);
-                    delta = ContactPose.follow(previous, delta, slot.handoffBlend);
-                }
-            }
-            if (slot.releasing || slot.poseHandoff > 0 || state.paused) {
-                p.xRot = b[0] + delta[0];
-                p.yRot = b[1] + delta[1];
-                p.zRot = b[2] + delta[2];
-                p.x = b[3] + delta[3];
-                p.y = b[4] + delta[4];
-                p.z = b[5] + delta[5];
-            }
-            if (capture && !slot.releasing && slot.weight > 1e-3f) slot.finalDelta = delta;
-            // Track the drawn hand during withdrawal too, so reacquisition cannot restore an old pose.
-            if (capture) {
-                slot.drawnRotation = new float[]{p.xRot, p.yRot, p.zRot};
-                if (!slot.releasing) slot.finalRotation = slot.drawnRotation.clone();
-            }
+            finishHand(slot, p, b, state.paused, capture);
         }
         if (capture) state.capturedFrame = frame;
+    }
+
+    private static float[] delta(ModelPart p, float[] b) {
+        return new float[]{IKMath.wrap(p.xRot - b[0]), IKMath.wrap(p.yRot - b[1]), IKMath.wrap(p.zRot - b[2]),
+                p.x - b[3], p.y - b[4], p.z - b[5]};
+    }
+
+    private static void applyDelta(ModelPart p, float[] b, float[] d, float k, boolean rotate) {
+        if (rotate) {
+            p.xRot = b[0] + d[0] * k;
+            p.yRot = b[1] + d[1] * k;
+            p.zRot = b[2] + d[2] * k;
+        }
+        p.x = b[3] + d[3] * k;
+        p.y = b[4] + d[4] * k;
+        p.z = b[5] + d[5] * k;
+    }
+
+    static void finishHand(Slot slot, ModelPart p, float[] base, boolean paused, boolean capture) {
+        float[] offset = handOffset(slot, p, base, paused, capture);
+        if (slot.releasing || slot.poseHandoff > 0 || paused) applyDelta(p, base, offset, 1, true);
+        if (!capture) return;
+        if (!slot.releasing && slot.weight > 1e-3f) slot.finalDelta = offset;
+        // On reacquisition start at the actual drawn rotation, including during withdrawal.
+        slot.drawnRotation = new float[]{p.xRot, p.yRot, p.zRot};
+        if (!slot.releasing) slot.finalRotation = slot.drawnRotation.clone();
+    }
+
+    private static float[] handOffset(Slot slot, ModelPart p, float[] base, boolean paused, boolean capture) {
+        if (slot.finalDelta == null) return delta(p, base);
+        if (slot.releasing || paused) {
+            float k = slot.releasing ? slot.release.remaining() : 1;
+            float[] offset = relativeToBase(slot, base);
+            for (int i = 0; i < 6; i++) offset[i] *= k;
+            return offset;
+        }
+        if (slot.poseHandoff <= 0) return delta(p, base);
+        if (!capture) return slot.finalDelta.clone();
+        return ContactPose.follow(relativeToBase(slot, base), delta(p, base), slot.handoffBlend);
+    }
+
+    private static float[] relativeToBase(Slot slot, float[] base) {
+        float[] previous = slot.finalDelta.clone();
+        if (slot.finalRotation != null) {
+            for (int i = 0; i < 3; i++) previous[i] = IKMath.wrap(slot.finalRotation[i] - base[i]);
+        }
+        return previous;
     }
 
     /** The suppression belongs to the retained contact too. Keep the pack's ordinary swing
