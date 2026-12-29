@@ -1,7 +1,7 @@
 package strm.touchnmotion.buttonpress.aeronautics;
 
 import strm.touchnmotion.blockuse.ModFailures;
-import net.minecraft.client.Minecraft;
+import strm.touchnmotion.compat.ModBinding;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
@@ -36,8 +36,10 @@ public final class PhysicsAssembler {
     private static final Vector3f KNOB = new Vector3f(0.5f, 16.5f / 16f, 0.5f);
     private static final Vector3f PIVOT = new Vector3f(0.5f, 7f / 16f, 0.5f);
 
-    private static Method angle;
-    private static boolean looked, failed;
+    private static final class Holder {
+        static final Method ANGLE = angleMethod(Class::forName);
+    }
+
     private static final ModFailures FAILURES = new ModFailures("place the physics assembler's knob");
 
     private PhysicsAssembler() {
@@ -49,7 +51,7 @@ public final class PhysicsAssembler {
 
     /** Where the knob is drawn now, world; {@code null} when it cannot be told. */
     public static Vec3 knob(Level level, BlockPos pos, BlockState block) {
-        Method m = FAILURES.off() ? null : method();
+        Method m = FAILURES.off() ? null : Holder.ANGLE;
         if (m == null) return null;
         BlockEntity entity = level.getBlockEntity(pos);
         if (entity == null) return null;
@@ -76,14 +78,8 @@ public final class PhysicsAssembler {
         return m.transformPosition(new Vector3f(KNOB));
     }
 
-    private static Method method() {
-        if (looked) return failed ? null : angle;
-        looked = true;
-        try {
-            angle = Class.forName(RENDERER).getMethod("getRenderAngle", Class.forName(ENTITY), float.class);
-        } catch (Throwable t) {
-            failed = true;
-        }
-        return angle;
+    static Method angleMethod(ModBinding.Classes classes) {
+        return ModBinding.optional(() -> classes.find(RENDERER)
+                .getMethod("getRenderAngle", classes.find(ENTITY), float.class));
     }
 }

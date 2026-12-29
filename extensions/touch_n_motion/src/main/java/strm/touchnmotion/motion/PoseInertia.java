@@ -34,7 +34,7 @@ public final class PoseInertia {
     private static final Logger LOGGER = LoggerFactory.getLogger("EMFCompatMotion");
 
     private static final EntityStates<InertiaFrame> STATES = new EntityStates<>(() -> new InertiaFrame(PoseInertia::traceCut));
-    private static final InertiaFrame.Model<ModelPart> MODEL = new InertiaFrame.Model<>() {
+    static final InertiaFrame.Model<ModelPart> MODEL = new InertiaFrame.Model<>() {
         @Override
         public float[] channels(ModelPart part) {
             return new float[]{part.xRot, part.yRot, part.zRot, part.x, part.y, part.z};
