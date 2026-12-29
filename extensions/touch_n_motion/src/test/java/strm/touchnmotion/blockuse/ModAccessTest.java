@@ -47,6 +47,44 @@ class ModAccessTest {
         assertEquals("par", access.call(new Parent("parent"), 3));
     }
 
+    static class Broken {
+        int calls;
+        public String label() {
+            calls++;
+            throw new IllegalStateException("missing optional data");
+        }
+    }
+
+    static class Table {
+        private final Controller controller = new Controller();
+        public Controller getAnimationController() { return controller; }
+    }
+
+    static class Controller {
+        public float currentAngle = 90f;
+    }
+
+    @Test
+    void failureDisablesOnlyTheFailingClass() {
+        var access = new ModAccess("label");
+        var broken = new Broken();
+        assertNull(access.read(broken));
+        assertNull(access.read(broken));
+        assertEquals(1, broken.calls);
+        assertEquals("child", access.read(new Child()));
+    }
+
+    @Test
+    void workbenchReaderFollowsChangesToTheAnimatedGrid() {
+        var controller = new ModAccess("getAnimationController");
+        var angle = new ModAccess("currentAngle");
+        var table = new Table();
+        assertEquals(90f, angle.read(controller.read(table)));
+        table.controller.currentAngle = 45f;
+        assertEquals(45f, angle.read(controller.read(table)));
+        assertNull(angle.read(controller.read(new Object())));
+    }
+
     @Test
     void independentThreadsShareLookupWithoutSharingTargets() throws Exception {
         var access = new ModAccess("label");

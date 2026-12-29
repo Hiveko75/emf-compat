@@ -89,6 +89,8 @@ dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testImplementation 'org.joml:joml:1.10.5' // Verify IK against the renderer's quaternion transform.
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    // Headless tests exercise optional API failures without Minecraft's logging runtime.
+    testRuntimeOnly 'org.slf4j:slf4j-simple:2.0.17'
 }
 
 tasks.named('test', Test) {
