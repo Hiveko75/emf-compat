@@ -1,6 +1,11 @@
 package strm.emfcompat.takeaseat;
 
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
+import strm.emfcompat.takeaseat.compat.SittingPlusCompat;
 import strm.emfcompat.core.ConfigRegistry;
 import strm.emfcompat.core.EMFCompatConfig;
 
@@ -30,6 +35,18 @@ public class TakeASeatEMFCompat {
 
     public static boolean isEnabled() {
         return EMFCompatConfig.getBoolean(KEY_ENABLED, true);
+    }
+
+    @Mod.EventBusSubscriber(modid = MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
+    public static final class Reload {
+        private Reload() {}
+
+        @SubscribeEvent
+        public static void register(RegisterClientReloadListenersEvent event) {
+            if (net.minecraftforge.fml.ModList.get().isLoaded("sittingplus")) {
+                event.registerReloadListener((ResourceManagerReloadListener) manager -> SittingPlusCompat.invalidate());
+            }
+        }
     }
 
     public static boolean isBodyFollow() {

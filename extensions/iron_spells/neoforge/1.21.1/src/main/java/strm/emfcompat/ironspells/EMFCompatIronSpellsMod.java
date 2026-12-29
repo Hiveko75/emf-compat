@@ -19,7 +19,7 @@ import strm.emfcompat.ironspells.compat.IronSpellsCompat;
 
 import java.util.UUID;
 
-@Mod(EMFCompatIronSpellsMod.MOD_ID)
+@Mod(value = EMFCompatIronSpellsMod.MOD_ID, dist = net.neoforged.api.distmarker.Dist.CLIENT)
 public class EMFCompatIronSpellsMod {
     public static final String MOD_ID = "emf_compat_iron_spells";
     private static final Logger LOGGER = LoggerFactory.getLogger("EMFCompatIronSpells");

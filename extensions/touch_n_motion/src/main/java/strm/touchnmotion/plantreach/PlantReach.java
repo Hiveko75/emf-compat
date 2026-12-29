@@ -319,18 +319,19 @@ public final class PlantReach implements InteractionProvider {
                 // the hand is let fall, not swung round to the corner.
                 continue;
             }
-            if (!contacts.isEmpty()) {
-                // Straight out to the side, on the top.
-            } else if (edge != null) {
-                y = edge.y();
-                contacts = List.of(new CanopyContact.Point(edge.x(), edge.z()));
-            } else contacts = CanopyContact.points(from.x, from.z, from.y - y, from.distanceTo(hanging),
+            if (contacts.isEmpty() && edge != null) {
+                Vec3 rim = new Vec3(edge.x(), edge.y(), edge.z());
+                if (acceptable(rim, footprint, centre, side, from, ahead)) {
+                    y = edge.y();
+                    contacts = List.of(new CanopyContact.Point(edge.x(), edge.z()));
+                }
+            }
+            if (contacts.isEmpty()) contacts = CanopyContact.points(from.x, from.z, from.y - y, from.distanceTo(hanging),
                     box.minX + 1e-5, box.maxX - 1e-5, box.minZ + 1e-5, box.maxZ - 1e-5,
                     hanging.x + side.x * .3, hanging.z + side.z * .3);
             for (var candidate : contacts) {
                 Vec3 point = new Vec3(candidate.x(), y, candidate.z());
-                if (footprint.contains(point.x, (footprint.minY + footprint.maxY) * .5, point.z)) continue;
-                if (point.subtract(centre).dot(side) < ACROSS || point.subtract(from).dot(ahead) < -BEHIND) continue;
+                if (!acceptable(point, footprint, centre, side, from, ahead)) continue;
                 double distance = point.distanceTo(hanging);
                 if (previous != null) distance += point.distanceTo(previous) * .05;
                 // A hand trailing over a field leans on nothing: no contact is kept for it, so no stance is taken for it and
@@ -340,6 +341,11 @@ public final class PlantReach implements InteractionProvider {
             }
         }
         return best;
+    }
+
+    private static boolean acceptable(Vec3 point, AABB footprint, Vec3 centre, Vec3 side, Vec3 from, Vec3 ahead) {
+        return !footprint.contains(point.x, (footprint.minY + footprint.maxY) * .5, point.z)
+                && point.subtract(centre).dot(side) >= ACROSS && point.subtract(from).dot(ahead) >= -BEHIND;
     }
 
     /** Radians: as far from hanging as an arm is held out over a field. */
@@ -399,7 +405,7 @@ public final class PlantReach implements InteractionProvider {
             // on the hand's side - otherwise, in a field or on the edge between two blocks, the hand
             // went for the feet.
             point = outside(point, box, footprint, side);
-            if (point == null) continue;
+            if (point == null || point.distanceToSqr(from) > from.distanceToSqr(hanging)) continue;
             if (point.subtract(centre).dot(side) < ACROSS) continue;
             if (point.subtract(from).dot(ahead) < -BEHIND) continue;
             double distance = point.distanceTo(hanging);

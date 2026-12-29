@@ -136,6 +136,17 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
 sourceSets.main.resources.srcDir generateModMetadata
 neoForge.ideSyncTask generateModMetadata
 
+// Use the same flight matcher as Gliders. Each optional add-on owns its own
+// package and reload state, so neither needs the other installed.
+def generateFlightSupport = tasks.register('generateFlightSupport', Sync) {
+    from '../../../gliders/shared/src/main/java/strm/emfcompat/gliders/compat/FlightAnimationSupport.java'
+    into layout.buildDirectory.dir('generated/sources/flight')
+    filteringCharset = 'UTF-8'
+    filter { line -> line.replace('package strm.emfcompat.gliders.compat;', 'package strm.emfcompat.create.flight;') }
+}
+sourceSets.main.java.srcDir generateFlightSupport
+neoForge.ideSyncTask generateFlightSupport
+
 publishing {
     publications {
         register('mavenJava', MavenPublication) {

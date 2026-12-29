@@ -48,7 +48,15 @@ dependencies {
     def emfMcVersion = project.hasProperty('emf_mc_version') && emf_mc_version ? emf_mc_version : minecraft_version
     compileOnly "maven.modrinth:entity-model-features:${emf_version}-fabric-${emfMcVersion}"
     compileOnly "maven.modrinth:entitytexturefeatures:${etf_version}-fabric-${emfMcVersion}"
+    testImplementation sourceSets.client.output
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testRuntimeOnly "maven.modrinth:entitytexturefeatures:${etf_version}-fabric-${emfMcVersion}"
     compileOnly "maven.modrinth:reliable-gliders:${reliable_gliders_version}"
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
 }
 
 processResources {

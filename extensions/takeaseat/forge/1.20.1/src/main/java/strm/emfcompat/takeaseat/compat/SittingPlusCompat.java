@@ -38,7 +38,7 @@ public final class SittingPlusCompat {
     private static final boolean LOADED = ModList.get().isLoaded(SITTING_PLUS_ID);
 
     /** UUIDs of every loaded Sitting+ animation; rebuilt lazily after a resource reload. */
-    private static Set<UUID> sittingAnimationIds;
+    private static volatile Set<UUID> sittingAnimationIds;
     private static int knownRegistrySize = -1;
 
     private SittingPlusCompat() {
@@ -71,6 +71,10 @@ public final class SittingPlusCompat {
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    public static void invalidate() {
+        sittingAnimationIds = null;
     }
 
     private static Set<UUID> sittingAnimationIds() {

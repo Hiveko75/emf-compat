@@ -101,9 +101,9 @@ public final class BodyStages {
 
     /** A hand on a control the camera is left free at: a throttle, a typewriter, a wheel, a train's levers. */
     public static final List<Predicate<AbstractClientPlayer>> AT_CONTROLS = List.of(
-            player -> strm.touchnmotion.buttonpress.aeronautics.ThrottleLever.heldPosition() != null,
+            player -> player == net.minecraft.client.Minecraft.getInstance().player && strm.touchnmotion.buttonpress.aeronautics.ThrottleLever.heldPosition() != null,
             player -> strm.touchnmotion.blockuse.aeronautics.Typewriter.activePosition(player) != null,
-            player -> strm.touchnmotion.blockuse.aeronautics.SteeringWheel.held(null),
+            player -> player == net.minecraft.client.Minecraft.getInstance().player && strm.touchnmotion.blockuse.aeronautics.SteeringWheel.held(null),
             player -> strm.touchnmotion.blockuse.create.TrainControls.held(player) != null);
 
     /** A seat that turns the whole body itself, torso and facing: the torso's own lean stays out of it. */

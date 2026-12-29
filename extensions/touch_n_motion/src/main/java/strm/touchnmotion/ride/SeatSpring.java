@@ -82,9 +82,10 @@ public final class SeatSpring {
     public Lean lean(Shape shape) {
         float give = (float) off[0] * shape.give(), down = (float) Math.max(0.0, -off[2]);
         float pitch = soft(give, give < 0 ? shape.back() : shape.forward()) + soft(down * shape.bow(), shape.bowLimit());
-        float pitchRate = (float) rate[0] * shape.give() - (off[2] < 0 ? (float) rate[2] * shape.bow() : 0f);
+        float pitchRate = softRate(give, give < 0 ? shape.back() : shape.forward(), (float) rate[0] * shape.give());
+        if (off[2] < 0) pitchRate -= softRate(down * shape.bow(), shape.bowLimit(), (float) rate[2] * shape.bow());
         float roll = soft((float) off[1] * shape.give(), shape.side());
-        float rollRate = (float) rate[1] * shape.give();
+        float rollRate = softRate((float) off[1] * shape.give(), shape.side(), (float) rate[1] * shape.give());
         float rise = soft((float) Math.max(0.0, off[2]) * 16f / strm.emfcompat.core.ik.Skeleton.SCALE * shape.rise(), shape.riseLimit());
         return new Lean(pitch, pitchRate, roll, rollRate, rise);
     }
@@ -97,8 +98,15 @@ public final class SeatSpring {
         for (int i = 0; i < 3; i++) off[i] = rate[i] = 0;
     }
 
+    static float softRate(float value, float limit, float velocity) {
+        if (limit == 0f) return 0f;
+        double t = Math.tanh(value / limit);
+        return (float) ((1 - t * t) * velocity);
+    }
+
     /** {@code value}, but never past {@code limit} either way: the nearer the limit the less it gives. */
     public static float soft(float value, float limit) {
+        if (limit == 0f) return 0f;
         return limit * (float) Math.tanh(value / limit);
     }
 }

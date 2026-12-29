@@ -42,6 +42,8 @@ class PoseRegressionTest {
         PoseManager.entitySavedPoses.put(id, pose(1));
         PoseManager.entitySavedPosesBySource.put(id, Map.of("other", pose(2)));
         try {
+            assertSame(PoseManager.entitySavedPosesBySource.get(id).get("other").bodyBase(),
+                    PoseManager.getSavedPoses(id).bodyBase());
             PoseManager.retainOnly(Set.of(id), PoseManager.DEFAULT_SOURCE);
             assertTrue(PoseManager.entitySavedPoses.containsKey(id));
             PoseManager.retainOnly(Set.of(), PoseManager.DEFAULT_SOURCE);

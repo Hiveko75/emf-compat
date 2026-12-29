@@ -7,7 +7,8 @@ import traben.entity_model_features.EMFAnimationApi;
 import traben.entity_model_features.models.animation.state.EMFEntityRenderState;
 import traben.entity_model_features.models.parts.EMFModelPartVanilla;
 
-import java.util.HashSet;
+import java.util.Collections;
+import java.util.WeakHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -32,7 +33,7 @@ public final class IllagerArms extends EMFAnimationApi.EMFAnimationHook {
     private static final Logger LOGGER = LoggerFactory.getLogger("emf_compat");
 
     /** Illagers currently playing, as last seen by the capture. Render thread only. */
-    private static final Set<UUID> PLAYING = new HashSet<>();
+    private static final Set<UUID> PLAYING = Collections.newSetFromMap(new WeakHashMap<>());
 
     private IllagerArms() {
     }
@@ -47,6 +48,8 @@ public final class IllagerArms extends EMFAnimationApi.EMFAnimationHook {
 
     public static void setPlaying(UUID uuid, boolean playing) {
         if (playing) {
+            // The live entity owns its UUID. Refresh an equal key after rejoining a world.
+            PLAYING.remove(uuid);
             PLAYING.add(uuid);
         } else {
             PLAYING.remove(uuid);

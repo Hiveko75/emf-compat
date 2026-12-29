@@ -18,7 +18,7 @@ import net.neoforged.neoforge.event.AddPackFindersEvent;
  * (FreshLX's, shipped with their permission): it needs FA+Player under it and has to sit above it,
  * so the player chooses it, the same way they chose FA+Player.
  */
-@EventBusSubscriber(modid = EMFCompatParCoolMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = EMFCompatParCoolMod.MOD_ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
 public final class BuiltinAnimationPack {
 
     /** Where the pack sits in the jar. */
