@@ -59,9 +59,14 @@ class ClientHandsTest extends ClientFixture {
             assertEquals(0, empty.menu());
             assertEquals(-1, empty.drive());
             assertEquals(HandsDetails.NONE, empty.details());
-            use.verify(() -> BlockUse.heldBlock(player));
-            steering.verify(SteeringWheel::heldPosition);
-            cockpit.verify(() -> CockpitControls.ownWheel(player));
+            use.when(() -> BlockUse.heldBlock(player)).thenReturn(chest);
+            assertEquals(chest, ClientHands.capture(client, player).block());
+            var wheel = new BlockPos(10, 4, 2);
+            steering.when(SteeringWheel::heldPosition).thenReturn(wheel);
+            cockpit.when(() -> CockpitControls.ownWheel(player)).thenReturn(wheel);
+            var steeringState = ClientHands.capture(client, player);
+            assertEquals(wheel, steeringState.block());
+            assertEquals(wheel, steeringState.details().cockpitWheel());
 
             client.gameMode = mock(MultiPlayerGameMode.class);
             client.hitResult = new BlockHitResult(Vec3.ZERO, Direction.UP, chest, false);

@@ -7,6 +7,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.loading.LoadingModList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,6 +15,7 @@ import org.mockito.MockedStatic;
 import strm.emfcompat.core.EMFCompatConfig;
 import strm.touchnmotion.platform.Platform;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.Mockito.*;
@@ -29,7 +31,14 @@ public abstract class ClientFixture {
     @BeforeAll
     static void bootstrap() {
         SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
+        // Plain JUnit starts without the mod discovery phase. NeoForge still asks
+        // for feature flags from discovered mods while vanilla blocks initialise.
+        var empty = mock(LoadingModList.class);
+        when(empty.getModFiles()).thenReturn(List.of());
+        try (var discovery = mockStatic(LoadingModList.class)) {
+            discovery.when(LoadingModList::get).thenReturn(empty);
+            Bootstrap.bootStrap();
+        }
     }
 
     @BeforeEach

@@ -25,14 +25,22 @@ class InteractionRuntimeTest {
                 RIGHT_ARM, new float[]{pitch, 0});
     }
 
-    private record Holder(String id, boolean holdsBody) implements InteractionProvider {
+    private enum Holder implements InteractionProvider {
+        LEVER, DOOR, HANDLE, LIGHT;
+
+        @Override public String id() { return name().toLowerCase(java.util.Locale.ROOT); }
+        @Override public boolean holdsBody() { return this != LIGHT; }
         @Override public boolean isEnabled() { return true; }
         @Override public void collect(InteractionContext context, List<Candidate> out) {}
+
+        static Holder named(String name) {
+            return valueOf(name.toUpperCase(java.util.Locale.ROOT));
+        }
     }
 
     private void support(float frame, boolean main, boolean blocked) {
         InteractionRuntime.finishSupport(state, parts::get, base, frame, main, blocked,
-                name -> new Holder(name, !"light".equals(name)));
+                Holder::named);
     }
 
     @Test
@@ -191,7 +199,7 @@ class InteractionRuntimeTest {
         support(1, true, false);
         assertEquals(2, state.bodyDelta.size());
         InteractionRuntime.finishSupport(state, name -> null, Map.of("body", new float[6]), 2, true, false,
-                name -> new Holder(name, true));
+                Holder::named);
         assertTrue(state.bodyDelta.isEmpty());
         support(3, true, false);
         right.owner = "light";
