@@ -60,6 +60,7 @@ def bytecode(folder):
 
 REQUIRED_SOURCES = {
     "extensions/takeaseat/shared": {"SeatCapture.java"},
+    "extensions/takeaseat/neoforge/1.21.1": {"SeatCapture.java"},
     "core/shared": {"BodyStates.java", "ConfigRegistry.java", "PoseSources.java", "CrouchCapture.java",
                     "PoseRestoration.java", "PoseInterpolator.java", "ConfigRows.java"},
     "extensions/essential/fabric": {"WingTips.java", "WingPairs.java", "CosmeticCatalog.java",
@@ -68,7 +69,7 @@ REQUIRED_SOURCES = {
         "HandInput.java", "ModAccess.java", "CanopySearch.java", "CannonMethods.java",
         "ModBinding.java", "SimControls.java", "ShadowPass.java", "PlayerApis.java",
         "CannonMotion.java", "CuriosAccess.java", "BoardPicture.java", "TrainAccess.java",
-        "WheelReading.java", "LeverAccess.java", "ThrottleEffort.java", "MenuChanges.java", "PlantGesture.java",
+        "WheelReading.java", "LeverAccess.java", "ThrottleEffort.java", "MenuChanges.java", "PlantGesture.java", "PlantReach.java",
         "PartInertia.java", "InertiaFrame.java", "CanopyExtent.java",
         "SableAccess.java", "RopeAccess.java", "SubLevels.java", "AeronauticRopes.java",
         "PoseInertia.java", "PhysicsAssembler.java", "ClientWorld.java", "WheelAnchor.java", "CitadelParts.java",
