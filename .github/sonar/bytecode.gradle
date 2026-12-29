@@ -23,6 +23,7 @@ gradle.beforeProject { p ->
                 if (!outputs) return
                 def metadata = outputs.collect { task ->
                     [test: task.name == 'compileTestJava',
+                     source: task.options.release.orNull ?: task.sourceCompatibility,
                      classes: task.destinationDirectory.get().asFile.canonicalPath,
                      libraries: task.classpath.files.findAll { it.isFile() && it.name.endsWith('.jar') }
                              .collect { it.canonicalPath }]

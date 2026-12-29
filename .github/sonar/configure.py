@@ -36,10 +36,12 @@ def bytecode(folder):
     outputs = [item for path in paths for item in json.loads(path.read_text())]
     binaries = [item["classes"] for item in outputs if not item["test"]]
     tests = [item["classes"] for item in outputs if item["test"]]
-    libraries = sorted({jar for item in outputs for jar in item["libraries"]})
+    libraries = sorted({jar for item in outputs if not item["test"] for jar in item["libraries"]})
+    test_libraries = sorted({jar for item in outputs if item["test"] for jar in item["libraries"]})
     if not binaries or not libraries:
         raise ValueError(f"No analysis bytecode or dependencies for {folder}")
-    return binaries, tests, libraries
+    source = next(item["source"] for item in outputs if not item["test"])
+    return binaries, tests, libraries, test_libraries, source
 
 
 def configure():
@@ -60,7 +62,7 @@ def configure():
         module = folder.replace("/", "_").replace(".", "_")
         modules.append(module)
         prefix = module + ".sonar."
-        binaries, tests, libraries = bytecode(folder)
+        binaries, tests, libraries, test_libraries, source = bytecode(folder)
         settings.setdefault("sonar.java.binaries", binaries[0])
         settings[prefix + "projectBaseDir"] = folder
         sources = roots - {"src/test/java"}
@@ -68,14 +70,16 @@ def configure():
             sources.add("stonecutter.gradle.kts")
         settings[prefix + "sources"] = ",".join(sorted(sources))
         settings[prefix + "java.binaries"] = ",".join(binaries)
+        settings[prefix + "java.source"] = str(source)
         settings[prefix + "java.libraries"] = ",".join(libraries)
         if "src/test/java" in roots:
-            if not tests:
-                raise ValueError(f"No test bytecode for {folder}")
+            if not tests or not test_libraries:
+                raise ValueError(f"Missing test bytecode or dependencies for {folder}")
             settings[prefix + "tests"] = "src/test/java"
             if folder == "extensions/touch_n_motion":
                 settings[prefix + "tests"] += ",docs/contact_cleanup_qa.py"
             settings[prefix + "java.test.binaries"] = ",".join(tests)
+            settings[prefix + "java.test.libraries"] = ",".join(test_libraries)
     settings["sonar.modules"] = ",".join(modules)
     Path("sonar-project.properties").write_text(
         "".join(f"{key}={value}\n" for key, value in settings.items()), encoding="utf-8")
