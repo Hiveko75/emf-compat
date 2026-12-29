@@ -1,6 +1,17 @@
 // Only loaded by the analysis workflow. Collect actual Java outputs even when
 // a loader redirects compilation or a Stonecutter node shares its source tree.
 gradle.beforeProject { p ->
+    // The old Modrinth slug disappeared. Keep the same NeoForge artifact
+    // (version ID 7HWYgFff) by resolving its permanent project ID.
+    if (p.path == ':create-neoforge-1.21.1') {
+        p.configurations.matching { it.name == 'cosmonauticsShaded' }.configureEach {
+            resolutionStrategy.eachDependency { dep ->
+                if (dep.requested.toString() == 'maven.modrinth:create-cosmonatics:26.07.272') {
+                    dep.useTarget('maven.modrinth:micg1iTH:26.07.272')
+                }
+            }
+        }
+    }
     p.plugins.withId('java') {
         def compilers = p.tasks.withType(JavaCompile).matching {
             it.name in ['compileJava', 'compileClientJava', 'compileTestJava']
