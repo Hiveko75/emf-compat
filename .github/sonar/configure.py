@@ -83,6 +83,7 @@ REQUIRED_SOURCES = {
         "BoatRide.java", "HandsDetails.java", "HandsState.java",
         "TerrainBalance.java", "LeverStep.java", "NeaCompat.java", "CannonAim.java",
         "Gesture.java", "ShakeOff.java", "ButtonPress.java", "Fright.java", "LookAt.java", "Fishing.java",
+        "InteractionRuntime.java", "ContactRelease.java", "ContactPose.java", "ClientHands.java",
         "SableAccess.java", "RopeAccess.java", "SubLevels.java", "AeronauticRopes.java",
         "PoseInertia.java", "PhysicsAssembler.java", "ClientWorld.java", "WheelAnchor.java", "CitadelParts.java",
     },
@@ -169,7 +170,8 @@ def configure():
         binaries, tests, libraries, test_libraries, source = bytecode(folder)
         settings.setdefault("sonar.java.binaries", binaries[0])
         settings[prefix + "projectBaseDir"] = folder
-        sources = roots - {"src/test/java"}
+        test_roots = roots & {"src/test/java", "src/test/neoforge/java"}
+        sources = roots - test_roots
         if (Path(folder) / "stonecutter.gradle.kts").is_file():
             sources.add("stonecutter.gradle.kts")
         settings[prefix + "sources"] = ",".join(sorted(sources))
@@ -179,10 +181,10 @@ def configure():
         report = coverage(folder)
         if report:
             settings[prefix + "coverage.jacoco.xmlReportPaths"] = str(report)
-        if "src/test/java" in roots:
+        if test_roots:
             if not tests or not test_libraries:
                 raise ValueError(f"Missing test bytecode or dependencies for {folder}")
-            settings[prefix + "tests"] = "src/test/java"
+            settings[prefix + "tests"] = ",".join(sorted(test_roots))
             if folder == "extensions/touch_n_motion":
                 settings[prefix + "tests"] += ",docs/contact_cleanup_qa.py"
             settings[prefix + "java.test.binaries"] = ",".join(tests)
