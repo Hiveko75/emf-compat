@@ -226,6 +226,7 @@ public final class PlantReach implements InteractionProvider {
 
     /** A plant broken or grown shows in the hands within this. */
     private static final long STALE_NANOS = 250_000_000L;
+    private record Surface(Vec3 point, AABB box) {}
     private record Reach(float[] aim, Vec3 point, AABB box) {}
 
     private static Reach reach(AbstractClientPlayer player, Map<BlockPos, AABB> plants, IKFrame frame, Vector3f shoulder, float out, Vec3 previous) {
@@ -260,7 +261,7 @@ public final class PlantReach implements InteractionProvider {
             IKResult result = OneBoneIK.solveXY(frame, shoulder, point, ARM, 0f, 0f);
             return result == null ? null : new Reach(new float[]{result.x(), result.y()}, point, null);
         }
-        CanopySearch.Surface surface = nearest(player, plants, from, hanging, centre, side, ahead, lowest, highest, previous);
+        Surface surface = nearest(player, plants, from, hanging, centre, side, ahead, lowest, highest, previous);
         if (surface == null) return null;
         Vec3 best = surface.point();
         if (best.distanceTo(from) > arm + 1e-6) return null;
@@ -268,15 +269,25 @@ public final class PlantReach implements InteractionProvider {
         return result == null ? null : new Reach(new float[]{result.x(), result.y()}, best, surface.box());
     }
 
+    private static org.joml.Vector3d vector(Vec3 point) {
+        return new org.joml.Vector3d(point.x, point.y, point.z);
+    }
+
+    private static CanopySearch.Bounds bounds(AABB box) {
+        return new CanopySearch.Bounds(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
+    }
+
     /**
      * The point on a plant's top nearest to where the hand hangs, on its side, ahead or beside but
      * not behind, and not under the body.
      */
-    private static CanopySearch.Surface nearest(AbstractClientPlayer player, Map<BlockPos, AABB> plants, Vec3 from, Vec3 hanging, Vec3 centre,
+    private static Surface nearest(AbstractClientPlayer player, Map<BlockPos, AABB> plants, Vec3 from, Vec3 hanging, Vec3 centre,
                                 Vec3 side, Vec3 ahead, double lowest, double highest, Vec3 previous) {
         AABB footprint = player.getBoundingBox().inflate(BODY_MARGIN, 0, BODY_MARGIN);
         BlockPos feet = BlockPos.containing(hanging);
-        CanopySearch search = new CanopySearch(from, hanging, centre, side, ahead, previous, footprint);
+        CanopySearch search = new CanopySearch(vector(from), vector(hanging), vector(centre),
+                vector(side), vector(ahead), previous == null ? null : vector(previous), bounds(footprint));
+        AABB selected = null;
         for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-1, -1, -1), feet.offset(1, 1, 1))) {
             AABB box = plants.get(pos);
             if (box == null) continue;
@@ -284,9 +295,14 @@ public final class PlantReach implements InteractionProvider {
             // each seam between two of them and now and then was thrown ahead to the next.
             boolean whole = fills(pos, box);
             box = field(plants, pos, box);
-            search.consider(box, whole, lowest, highest, INTO_TOP);
+            var candidate = bounds(box);
+            search.consider(candidate, whole, lowest, highest, INTO_TOP);
+            if (search.best() != null && search.best().box() == candidate) selected = box;
         }
-        return search.best();
+        var result = search.best();
+        if (result == null) return null;
+        var point = result.point();
+        return new Surface(new Vec3(point.x, point.y, point.z), result.box() == null ? null : selected);
     }
 
 
