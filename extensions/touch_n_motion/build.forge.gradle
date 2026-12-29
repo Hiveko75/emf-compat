@@ -104,6 +104,10 @@ mixin {
     config 'touch_n_motion.mixins.json'
 }
 
+// Legacy ModDev supplies the game types to main. Use those same types for the headless tests.
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.main.compileClasspath
+
 tasks.named('test', Test) {
     useJUnitPlatform()
 }

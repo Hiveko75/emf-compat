@@ -12,6 +12,7 @@ class RopeAccessTest {
     static class Manager {
         private Rope current;
 
+        void replace(Rope strand) { current = strand; }
         public static Manager getOrCreate(Manager level) { return level; }
         public List<Rope> getAllStrands() { return current == null ? List.of() : List.of(current); }
         public Rope getStrand(UUID id) {
@@ -49,17 +50,18 @@ class RopeAccessTest {
         Manager level = new Manager();
         assertFalse(api.strands(level).iterator().hasNext());
         Rope rope = new Rope(List.of(new Point(), new Point()));
-        level.current = rope;
+        level.replace(rope);
         assertSame(rope, api.strands(level).iterator().next());
         assertEquals("area", api.bounds(rope));
         assertEquals(rope.id, api.id(rope));
         assertSame(rope.points, api.points(rope));
         assertSame(rope.points, api.vertices(level, rope.id));
         assertTrue(api.vertices(new Manager(), rope.id).isEmpty());
-        level.current = null;
+        level.replace(null);
         assertTrue(api.vertices(level, rope.id).isEmpty());
-        level.current = new Rope(null);
-        assertTrue(api.vertices(level, level.current.id).isEmpty());
+        Rope empty = new Rope(null);
+        level.replace(empty);
+        assertTrue(api.vertices(level, empty.id).isEmpty());
     }
 
     @Test

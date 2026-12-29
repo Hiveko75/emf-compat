@@ -34,6 +34,7 @@ class SableAccessTest {
 
     static class Craft {
         private boolean gone;
+        void remove() { gone = true; }
         public boolean isRemoved() { return gone; }
         public Pose logicalPose() { return new Pose(10); }
         public Pose renderPose(float tick) { return new Pose(10 + tick); }
@@ -51,6 +52,7 @@ class SableAccessTest {
 
     static class Rider {
         private Object riding;
+        void track(Object sub) { riding = sub; }
         public Object sable$getTrackingSubLevel() { return riding; }
     }
 
@@ -92,14 +94,14 @@ class SableAccessTest {
         Craft craft = new Craft();
         assertNull(api.tracking(craft));
         assertNull(api.tracking(rider));
-        rider.riding = "server";
+        rider.track("server");
         assertNull(api.tracking(rider));
-        rider.riding = craft;
+        rider.track(craft);
         assertSame(craft, api.tracking(rider));
         assertFalse(api.removed(craft));
-        craft.gone = true;
+        craft.remove();
         assertTrue(api.removed(craft));
-        rider.riding = null;
+        rider.track(null);
         assertNull(api.tracking(rider));
     }
 
