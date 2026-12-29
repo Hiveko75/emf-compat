@@ -78,11 +78,15 @@ REQUIRED_SOURCES = {
         "WheelReading.java", "LeverAccess.java", "ThrottleEffort.java", "MenuChanges.java", "PlantGesture.java", "PlantReach.java",
         "PartInertia.java", "InertiaFrame.java", "CanopyExtent.java",
         "CockpitContact.java", "MountGeometry.java", "HandTarget.java",
+        "PaddleStroke.java", "TurnFooting.java", "FootGrounding.java", "ReachTarget.java", "LowReach.java",
         "SableAccess.java", "RopeAccess.java", "SubLevels.java", "AeronauticRopes.java",
         "PoseInertia.java", "PhysicsAssembler.java", "ClientWorld.java", "WheelAnchor.java", "CitadelParts.java",
     },
     "extensions/equipments/neoforge/1.21.1": {"TextureLayout.java", "ShellPart.java"},
-    "extensions/parcool/neoforge/1.21.1": {"ActionAccess.java", "CarryAccess.java"},
+    "extensions/parcool/neoforge/1.21.1": {
+        "ActionAccess.java", "CarryAccess.java", "BarSwing.java", "LedgeSearch.java",
+        "ParCoolHandIK.java", "PackBlend.java",
+    },
     "extensions/hackers_and_slashers/neoforge/1.21.1": {"StanceAccess.java", "BodyBridge.java"},
 }
 
