@@ -10,6 +10,8 @@ class AnalysisConfigurationTest(unittest.TestCase):
         roots = configure.source_roots()
         self.assertIn("src/client/java", roots["extensions/essential/fabric"])
         self.assertIn("platform/fabric-26.4/java", roots["extensions/touch_n_motion"])
+        self.assertIn("src/test/java", roots["extensions/touch_n_motion"])
+        self.assertIn("src/test/neoforge/java", roots["extensions/touch_n_motion"])
         self.assertIn("src/test/java", roots["core/neoforge/1.21.1"])
         for folder, consumer in configure.CONSUMERS.items():
             self.assertIn(folder, roots)
