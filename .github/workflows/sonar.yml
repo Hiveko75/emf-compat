@@ -36,7 +36,8 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew :core-fabric-26.4:jar --stacktrace
-          ./gradlew -I ../../.github/sonar/bytecode.gradle :core-fabric-26.4:analysisBytecode :essential-fabric-26.4:analysisBytecode :nea-fabric-26.4:analysisBytecode :touch-n-motion:26.4-fabric:analysisBytecode --stacktrace
+          # Collect independent test failures in one run. Any failure still blocks the scanner.
+          ./gradlew -I ../../.github/sonar/bytecode.gradle :core-fabric-26.4:analysisBytecode :essential-fabric-26.4:analysisBytecode :nea-fabric-26.4:analysisBytecode :touch-n-motion:26.4-fabric:analysisBytecode --continue --stacktrace
       - name: Compile the remaining source sets for analysis
         env:
           ORG_GRADLE_PROJECT_compileForgeTestRuntime: 'true'
@@ -47,7 +48,7 @@ jobs:
             :core-forge-1.20.1:jar :core-neoforge-1.21.1:jar \
             :core-fabric-1.21.1:remapJar :core-fabric-1.21.11:remapJar \
             :core-fabric-26.1.2:jar :core-fabric-26.2:jar :core-fabric-26.3:jar
-          ./gradlew -I .github/sonar/bytecode.gradle analysisBytecode --stacktrace
+          ./gradlew -I .github/sonar/bytecode.gradle analysisBytecode --continue --stacktrace
       - name: Run offline Python tests and generate scanner configuration
         run: |
           python3 -m venv "$RUNNER_TEMP/coverage"

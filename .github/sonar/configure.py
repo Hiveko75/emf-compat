@@ -27,6 +27,7 @@ def source_roots():
 # consumer's classpath, with its matching coverage report when available.
 CONSUMERS = {
     "core/shared": "core/fabric/26.4",
+    "extensions/takeaseat/shared": "extensions/takeaseat/neoforge/1.21.1",
     "extensions/takeaseat/fabric/shared": "extensions/takeaseat/fabric/26.2",
     "extensions/gliders/shared": "extensions/gliders/fabric/26.2",
     "extensions/exposure/shared": "extensions/exposure/fabric/1.21.1",
@@ -58,6 +59,7 @@ def bytecode(folder):
 
 
 REQUIRED_SOURCES = {
+    "extensions/takeaseat/shared": {"SeatCapture.java"},
     "core/shared": {"BodyStates.java", "ConfigRegistry.java", "PoseSources.java", "CrouchCapture.java",
                     "PoseRestoration.java", "PoseInterpolator.java", "ConfigRows.java"},
     "extensions/essential/fabric": {"WingTips.java", "WingPairs.java", "CosmeticCatalog.java",
@@ -100,7 +102,8 @@ def coverage(folder):
         base /= "versions/1.21.1-neoforge"
     elif not folder.startswith("core/") and base not in (
             Path("extensions/gliders/fabric/26.2"), Path("extensions/equipments/neoforge/1.21.1"),
-            Path("extensions/parcool/neoforge/1.21.1"), Path("extensions/hackers_and_slashers/neoforge/1.21.1")):
+            Path("extensions/parcool/neoforge/1.21.1"), Path("extensions/hackers_and_slashers/neoforge/1.21.1"),
+            Path("extensions/takeaseat/neoforge/1.21.1")):
         return None
     report = base / "build/reports/sonar-jacoco.xml"
     data = ET.parse(report)
