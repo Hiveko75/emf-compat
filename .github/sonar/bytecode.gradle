@@ -1,23 +1,45 @@
 // Only loaded by the analysis workflow. Collect actual Java outputs even when
 // a loader redirects compilation or a Stonecutter node shares its source tree.
 gradle.beforeProject { p ->
-    // The old Modrinth slug disappeared. Keep the same NeoForge artifact
-    // (version ID 7HWYgFff) by resolving its permanent project ID.
-    if (p.path == ':create-neoforge-1.21.1') {
-        p.configurations.matching { it.name == 'cosmonauticsShaded' }.configureEach {
-            resolutionStrategy.eachDependency { dep ->
-                if (dep.requested.toString() == 'maven.modrinth:create-cosmonatics:26.07.272') {
-                    dep.useTarget('maven.modrinth:micg1iTH:26.07.272')
+    p.plugins.withId('java') {
+        def core = p.name.startsWith('core-')
+        def covered = core || p.name.startsWith('essential-') ||
+                (p.path == ':touch-n-motion:1.21.1-neoforge' && p.rootProject.name != 'emf-compat-26.4')
+        if (covered) {
+            p.pluginManager.apply('jacoco')
+            p.jacoco.toolVersion = '0.8.14'
+            p.afterEvaluate {
+                def client = p.sourceSets.findByName('client')
+                if (core && p.name != 'core-neoforge-1.21.1') {
+                    def shared = new File(p.projectDir, '../../neoforge/1.21.1/src/test/java')
+                    p.sourceSets.test.java.srcDir(shared)
+                    p.sourceSets.test.java.include('**/PoseRegressionTest.java')
+                    p.dependencies.add('testImplementation', 'org.junit.jupiter:junit-jupiter:5.10.2')
+                    p.dependencies.add('testRuntimeOnly', 'org.junit.platform:junit-platform-launcher')
+                    if (client != null) {
+                        p.sourceSets.test.compileClasspath += client.output + client.compileClasspath
+                        p.sourceSets.test.runtimeClasspath += client.output + client.runtimeClasspath
+                    }
+                }
+                p.tasks.named('test') {
+                    useJUnitPlatform()
+                    jacoco.includes = ['strm.*']
+                    testLogging.events 'failed', 'skipped'
+                }
+                p.tasks.named('jacocoTestReport') {
+                    dependsOn p.tasks.named('test')
+                    if (client != null) sourceSets(client)
+                    reports.xml.required = true
+                    reports.xml.outputLocation = p.layout.buildDirectory.file('reports/sonar-jacoco.xml')
                 }
             }
         }
-    }
-    p.plugins.withId('java') {
         def compilers = p.tasks.withType(JavaCompile).matching {
             it.name in ['compileJava', 'compileClientJava', 'compileTestJava']
         }
         p.tasks.register('analysisBytecode') {
             dependsOn compilers
+            if (covered) dependsOn 'jacocoTestReport'
             doLast {
                 def outputs = compilers.findAll { it.destinationDirectory.get().asFile.isDirectory() }
                 if (!outputs) return

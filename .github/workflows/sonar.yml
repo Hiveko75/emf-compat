@@ -46,6 +46,18 @@ jobs:
             :core-fabric-1.21.1:remapJar :core-fabric-1.21.11:remapJar \
             :core-fabric-26.1.2:jar :core-fabric-26.2:jar :core-fabric-26.3:jar
           ./gradlew -I .github/sonar/bytecode.gradle analysisBytecode --stacktrace
-          python3 .github/sonar/configure.py
+      - name: Run offline Python tests and generate scanner configuration
+        run: |
+          python3 -m venv "$RUNNER_TEMP/coverage"
+          source "$RUNNER_TEMP/coverage/bin/activate"
+          python -m pip install coverage==7.10.7
+          export COVERAGE_PROCESS_START="$PWD/.github/sonar/coverage.ini"
+          export COVERAGE_RCFILE="$COVERAGE_PROCESS_START"
+          python -m coverage run -m unittest discover -s tools/publish
+          python -m coverage run -m unittest discover -s tools/worldfix
+          python -m coverage run -m unittest discover -s .github/sonar
+          python -m coverage run .github/sonar/configure.py
+          python -m coverage combine
+          python -m coverage xml -o coverage.xml
       - uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
       - uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0

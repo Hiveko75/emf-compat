@@ -1,6 +1,7 @@
 """Map tracked sources to distinct scanner modules for each loader and version."""
 import json
 import subprocess
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 
@@ -44,7 +45,24 @@ def bytecode(folder):
     return binaries, tests, libraries, test_libraries, source
 
 
+def coverage(folder):
+    base = Path(folder)
+    if folder == "extensions/essential/fabric":
+        base /= "26.4"
+    elif folder == "extensions/touch_n_motion":
+        base /= "versions/1.21.1-neoforge"
+    elif not folder.startswith("core/"):
+        return None
+    report = base / "build/reports/sonar-jacoco.xml"
+    counter = ET.parse(report).find("./counter[@type='LINE']")
+    if counter is None or int(counter.attrib["covered"]) == 0:
+        raise ValueError(f"No measured Java lines for {folder}")
+    print(folder, "covered lines", counter.attrib["covered"])
+    return report.resolve()
+
+
 def configure():
+    tests = "tools/publish/test_publish.py,tools/worldfix/test_worldfix.py,.github/sonar/test_configure.py"
     settings = {
         "sonar.projectKey": "Hiveko75_emf-compat",
         "sonar.organization": "hiveko75",
@@ -53,8 +71,9 @@ def configure():
         # A tracked QA script lives in an ignored docs directory. The scanner
         # runs on a fresh checkout with explicit roots outside build outputs.
         "sonar.scm.exclusions.disabled": "true",
-        "sonar.exclusions": "tools/publish/test_publish.py",
-        "sonar.tests": "tools/publish/test_publish.py",
+        "sonar.exclusions": tests,
+        "sonar.tests": tests,
+        "sonar.python.coverage.reportPaths": "coverage.xml",
         "sonar.python.version": "3.13",
     }
     modules = []
@@ -72,6 +91,9 @@ def configure():
         settings[prefix + "java.binaries"] = ",".join(binaries)
         settings[prefix + "java.source"] = str(source)
         settings[prefix + "java.libraries"] = ",".join(libraries)
+        report = coverage(folder)
+        if report:
+            settings[prefix + "coverage.jacoco.xmlReportPaths"] = str(report)
         if "src/test/java" in roots:
             if not tests or not test_libraries:
                 raise ValueError(f"Missing test bytecode or dependencies for {folder}")
