@@ -86,6 +86,21 @@ class AnalysisConfigurationTest(unittest.TestCase):
         for name in fallbacks:
             self.assertIn(name, str(error.exception))
 
+    def test_client_reports_require_executed_game_code(self):
+        folder = "extensions/touch_n_motion"
+        required = configure.REQUIRED_SOURCES[folder]
+        for missing in ("ClientHands.java", "Gesture.java", "LookAt.java", "SignRead.java", "PoseRunner.java"):
+            with self.subTest(missing=missing):
+                self.assertIn(missing, required)
+                report = configure.ET.Element("report")
+                for name in required:
+                    source = configure.ET.SubElement(report, "sourcefile", name=name)
+                    covered = "0" if name == missing else "1"
+                    configure.ET.SubElement(source, "counter", type="LINE", covered=covered)
+                with self.assertRaises(ValueError) as error:
+                    configure.verify_sources(folder, report)
+                self.assertIn(missing, str(error.exception))
+
     def test_python_sources_are_not_tests(self):
         tests = configure.python_tests().split(",")
         self.assertIn("tools/publish/test_selection.py", tests)
