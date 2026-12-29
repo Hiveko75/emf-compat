@@ -70,7 +70,7 @@ REQUIRED_SOURCES = {
     "core/shared": {"BodyStates.java", "ConfigRegistry.java", "PoseSources.java", "CrouchCapture.java",
                     "PoseRestoration.java", "PoseInterpolator.java", "ConfigRows.java"},
     "extensions/essential/fabric": {"WingTips.java", "WingPairs.java", "CosmeticCatalog.java",
-                                    "WingMeasurement.java"},
+                                    "WingMeasurement.java", "WingAccess.java", "MixinRegistration.java"},
     "extensions/touch_n_motion": {
         "HandInput.java", "ModAccess.java", "CanopySearch.java", "CannonMethods.java",
         "ModBinding.java", "SimControls.java", "ShadowPass.java", "PlayerApis.java",
@@ -79,6 +79,7 @@ REQUIRED_SOURCES = {
         "PartInertia.java", "InertiaFrame.java", "CanopyExtent.java",
         "CockpitContact.java", "MountGeometry.java", "HandTarget.java",
         "PaddleStroke.java", "TurnFooting.java", "FootGrounding.java", "ReachTarget.java", "LowReach.java",
+        "BoatRide.java", "HandsDetails.java", "HandsState.java",
         "SableAccess.java", "RopeAccess.java", "SubLevels.java", "AeronauticRopes.java",
         "PoseInertia.java", "PhysicsAssembler.java", "ClientWorld.java", "WheelAnchor.java", "CitadelParts.java",
     },
