@@ -3,7 +3,7 @@
 gradle.beforeProject { p ->
     p.plugins.withId('java') {
         def core = p.name.startsWith('core-')
-        def covered = core || p.name.startsWith('essential-') ||
+        def covered = core || p.name.startsWith('essential-') || p.name == 'gliders-fabric-26.2' ||
                 (p.path == ':touch-n-motion:1.21.1-neoforge' && p.rootProject.name != 'emf-compat-26.4')
         if (covered) {
             p.pluginManager.apply('jacoco')
@@ -13,7 +13,7 @@ gradle.beforeProject { p ->
                 if (core && p.name != 'core-neoforge-1.21.1') {
                     def shared = new File(p.projectDir, '../../neoforge/1.21.1/src/test/java')
                     p.sourceSets.test.java.srcDir(shared)
-                    p.sourceSets.test.java.include('**/PoseRegressionTest.java')
+                    p.sourceSets.test.java.include('**/PoseRegressionTest.java', '**/ArmChannelTest.java')
                     p.dependencies.add('testImplementation', 'org.junit.jupiter:junit-jupiter:5.10.2')
                     p.dependencies.add('testImplementation', 'org.joml:joml:1.10.5')
                     p.dependencies.add('testRuntimeOnly', 'org.junit.platform:junit-platform-launcher')
