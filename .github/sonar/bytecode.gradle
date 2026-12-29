@@ -15,7 +15,8 @@ gradle.beforeProject { p ->
                     def shared = new File(p.projectDir, '../../neoforge/1.21.1/src/test/java')
                     p.sourceSets.test.java.srcDir(shared)
                     p.sourceSets.test.java.include('**/PoseRegressionTest.java', '**/ArmChannelTest.java', '**/ConfigRegistryTest.java', '**/BodyStatesTest.java',
-                            '**/CrouchCaptureTest.java', '**/PoseRestorationTest.java', '**/PoseTransitionTest.java')
+                            '**/CrouchCaptureTest.java', '**/PoseRestorationTest.java', '**/PoseTransitionTest.java',
+                            '**/ConfigRowsTest.java')
                     p.dependencies.add('testImplementation', 'org.junit.jupiter:junit-jupiter:5.10.2')
                     p.dependencies.add('testImplementation', 'org.joml:joml:1.10.5')
                     p.dependencies.add('testRuntimeOnly', 'org.junit.platform:junit-platform-launcher')

@@ -59,8 +59,9 @@ def bytecode(folder):
 
 REQUIRED_SOURCES = {
     "core/shared": {"BodyStates.java", "ConfigRegistry.java", "PoseSources.java", "CrouchCapture.java",
-                    "PoseRestoration.java", "PoseInterpolator.java"},
-    "extensions/essential/fabric": {"WingTips.java", "WingPairs.java", "CosmeticCatalog.java"},
+                    "PoseRestoration.java", "PoseInterpolator.java", "ConfigRows.java"},
+    "extensions/essential/fabric": {"WingTips.java", "WingPairs.java", "CosmeticCatalog.java",
+                                    "WingMeasurement.java"},
     "extensions/touch_n_motion": {
         "HandInput.java", "ModAccess.java", "CanopySearch.java", "CannonMethods.java",
         "ModBinding.java", "SimControls.java", "ShadowPass.java", "PlayerApis.java",
@@ -68,7 +69,7 @@ REQUIRED_SOURCES = {
         "WheelReading.java", "LeverAccess.java", "ThrottleEffort.java", "MenuChanges.java", "PlantGesture.java",
         "PartInertia.java", "InertiaFrame.java", "CanopyExtent.java",
         "SableAccess.java", "RopeAccess.java", "SubLevels.java", "AeronauticRopes.java",
-        "PoseInertia.java", "PhysicsAssembler.java",
+        "PoseInertia.java", "PhysicsAssembler.java", "ClientWorld.java", "WheelAnchor.java", "CitadelParts.java",
     },
     "extensions/equipments/neoforge/1.21.1": {"TextureLayout.java", "ShellPart.java"},
     "extensions/parcool/neoforge/1.21.1": {"ActionAccess.java", "CarryAccess.java"},
@@ -78,7 +79,7 @@ REQUIRED_SOURCES = {
 
 def verify_sources(folder, report):
     """A populated module report can still lose an entire source set."""
-    required = REQUIRED_SOURCES.get(folder)
+    required = REQUIRED_SOURCES.get("core/shared" if folder.startswith("core/") else folder)
     if not required:
         return
     measured = set()

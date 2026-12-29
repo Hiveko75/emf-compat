@@ -57,6 +57,16 @@ class AnalysisConfigurationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "CosmeticCatalog.java"):
             configure.verify_sources("extensions/essential/fabric", root)
 
+    def test_pose_tests_must_measure_every_loader(self):
+        required = configure.REQUIRED_SOURCES["core/shared"]
+        report = configure.ET.Element("report")
+        for name in required - {"PoseRestoration.java"}:
+            source = configure.ET.SubElement(report, "sourcefile", name=name)
+            configure.ET.SubElement(source, "counter", type="LINE", covered="1")
+        for folder in ("core/fabric/26.4", "core/forge/1.20.1", "core/neoforge/1.21.1"):
+            with self.subTest(folder=folder), self.assertRaisesRegex(ValueError, "PoseRestoration.java"):
+                configure.verify_sources(folder, report)
+
     def test_adapter_tests_alone_cannot_cover_game_fallbacks(self):
         folder = "extensions/touch_n_motion"
         fallbacks = {"SubLevels.java", "AeronauticRopes.java"}
