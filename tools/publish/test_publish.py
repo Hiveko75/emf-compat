@@ -54,7 +54,7 @@ class DependencyTest(unittest.TestCase):
 
     def test_ledger_failure_preserves_successful_remote_id(self):
         import curseforge
-        with tempfile.TemporaryDirectory() as tmp, patch.object(curseforge.urllib.request, "urlopen") as post, \
+        with tempfile.TemporaryDirectory() as tmp, patch.object(curseforge, "open_api") as post, \
                 patch.object(curseforge, "remember", side_effect=OSError):
             jar = Path(tmp) / "fixture.jar"
             jar.write_bytes(b"fixture")
@@ -66,7 +66,8 @@ class DependencyTest(unittest.TestCase):
 
 
 class PublisherTest(unittest.TestCase):
-    def run_publisher(self, modules, arguments):
+    @staticmethod
+    def run_publisher(modules, arguments):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "mod.jar").write_bytes(b"test artifact")

@@ -11,8 +11,8 @@ from __future__ import annotations
 import json
 import mimetypes
 import re
-import urllib.error
 import urllib.request
+from transport import open_api
 import uuid
 from pathlib import Path
 
@@ -28,7 +28,7 @@ RELATION = {"required": "requiredDependency", "optional": "optionalDependency",
 def check_token(token: str) -> None:
     """Raises if CurseForge refuses the token; the game versions list needs one."""
     req = urllib.request.Request(f"{UPLOAD_API}/game/versions", headers={"X-Api-Token": token, "User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=30) as r:
+    with open_api(req, timeout=30) as r:
         r.read(1)
 
 
@@ -61,7 +61,7 @@ def published_keys(cf_id: int, cache: dict) -> set[tuple[str, str, str]]:
     if cf_id not in cache:
         keys = {tuple(k) for k in ledger().get(str(cf_id), [])}
         req = urllib.request.Request(f"{WIDGET}/{cf_id}", headers={"User-Agent": UA})
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with open_api(req, timeout=60) as r:
             for f in json.load(r).get("files", []):
                 key = file_key(f["name"], f.get("versions", []))
                 if key:
@@ -122,7 +122,7 @@ def upload(cf_id: int, metadata: dict, jar: Path, token: str, key: tuple[str, st
         "User-Agent": UA,
         "Content-Type": f"multipart/form-data; boundary={boundary}",
     })
-    with urllib.request.urlopen(req, timeout=180) as r:
+    with open_api(req, timeout=180) as r:
         file_id = json.load(r)["id"]
     try:
         remember(cf_id, key)

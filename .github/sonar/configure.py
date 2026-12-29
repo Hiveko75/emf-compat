@@ -74,7 +74,8 @@ def coverage(folder):
 
 
 def configure():
-    tests = ("tools/publish/test_publish.py,tools/worldfix/test_worldfix.py,"
+    tests = ("tools/dev/test_jfmt.py,tools/tnm_port/test_devrun.py,"
+             "tools/publish/test_publish.py,tools/publish/test_transport.py,tools/worldfix/test_worldfix.py,"
              ".github/sonar/test_configure.py,extensions/parcool/resourcepack/test_build_pack.py")
     settings = {
         "sonar.projectKey": "Hiveko75_emf-compat",

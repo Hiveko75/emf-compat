@@ -25,6 +25,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from transport import open_api
 import uuid
 from pathlib import Path
 
@@ -36,7 +37,7 @@ UA = "victorkozhokin/emf-compat publish script (github.com/victorkozhokin/emf-co
 
 def api_get(path: str) -> object:
     req = urllib.request.Request(f"{API}{path}", headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=30) as r:
+    with open_api(req, timeout=30) as r:
         return json.load(r)
 
 
@@ -101,8 +102,42 @@ def upload(payload: dict, jar: Path, token: str) -> str:
         "User-Agent": UA,
         "Content-Type": f"multipart/form-data; boundary={boundary}",
     })
-    with urllib.request.urlopen(req, timeout=180) as r:
+    with open_api(req, timeout=180) as r:
         return json.load(r)["id"]
+
+
+def plan_uploads(mods):
+    cache: dict[str, set] = {}
+    planned, skipped, problems = [], [], []
+    for mod in mods:
+        jar = ROOT / mod["file"]
+        changelog = changelog_section(ROOT / mod["changelog"], mod["version_number"])
+        key = (mod["loader"], mod["game_version"], mod["version_number"])
+        if not jar.is_file() or jar.stat().st_size == 0:
+            problems.append(f'{mod["name"]}: no jar at {mod["file"]} — build first')
+            continue
+        if changelog is None:
+            problems.append(f'{mod["name"]}: no "## {mod["version_number"]}" section in {mod["changelog"]}')
+            continue
+        (skipped if key in published_versions(mod["project_id"], cache) else planned).append((mod, jar, changelog))
+    return planned, skipped, problems
+
+
+def show_plan(planned, skipped, problems, show_payload):
+    width = max((len(m["name"]) for m, _, _ in planned), default=10)
+    print(f"== to upload: {len(planned)}   already there: {len(skipped)}   problems: {len(problems)}\n")
+    for mod, jar, changelog in planned:
+        deps = ", ".join(f'{d["slug"]}:{d["dependency_type"][:3]}' for d in mod["dependencies"])
+        first = changelog.splitlines()[0] if changelog else ""
+        print(f'  {mod["name"]:{width}}  {mod["loader"]:9}{mod["game_version"]:9}{jar.stat().st_size // 1024:5} KB')
+        print(f'  {"":{width}}  deps: {deps}')
+        print(f'  {"":{width}}  changelog: {first[:100]}')
+        if show_payload:
+            print(json.dumps(build_payload(mod, changelog), indent=2))
+    for mod, _, _ in skipped:
+        print(f'  skip (already published): {mod["name"]} {mod["loader"]} {mod["game_version"]}')
+    for p in problems:
+        print(f"  PROBLEM: {p}")
 
 
 def main() -> int:
@@ -137,34 +172,8 @@ def main() -> int:
         print("MODRINTH_TOKEN is not set — refusing to upload", file=sys.stderr)
         return 2
 
-    cache: dict[str, set] = {}
-    planned, skipped, problems = [], [], []
-    for mod in mods:
-        jar = ROOT / mod["file"]
-        changelog = changelog_section(ROOT / mod["changelog"], mod["version_number"])
-        key = (mod["loader"], mod["game_version"], mod["version_number"])
-        if not jar.is_file() or jar.stat().st_size == 0:
-            problems.append(f'{mod["name"]}: no jar at {mod["file"]} — build first')
-            continue
-        if changelog is None:
-            problems.append(f'{mod["name"]}: no "## {mod["version_number"]}" section in {mod["changelog"]}')
-            continue
-        (skipped if key in published_versions(mod["project_id"], cache) else planned).append((mod, jar, changelog))
-
-    width = max((len(m["name"]) for m, _, _ in planned), default=10)
-    print(f"== to upload: {len(planned)}   already there: {len(skipped)}   problems: {len(problems)}\n")
-    for mod, jar, changelog in planned:
-        deps = ", ".join(f'{d["slug"]}:{d["dependency_type"][:3]}' for d in mod["dependencies"])
-        first = changelog.splitlines()[0] if changelog else ""
-        print(f'  {mod["name"]:{width}}  {mod["loader"]:9}{mod["game_version"]:9}{jar.stat().st_size // 1024:5} KB')
-        print(f'  {"":{width}}  deps: {deps}')
-        print(f'  {"":{width}}  changelog: {first[:100]}')
-        if args.show_payload:
-            print(json.dumps(build_payload(mod, changelog), indent=2))
-    for mod, _, _ in skipped:
-        print(f'  skip (already published): {mod["name"]} {mod["loader"]} {mod["game_version"]}')
-    for p in problems:
-        print(f"  PROBLEM: {p}")
+    planned, skipped, problems = plan_uploads(mods)
+    show_plan(planned, skipped, problems, args.show_payload)
     if problems:
         print("\nfix the problems first — nothing was uploaded")
         return 1

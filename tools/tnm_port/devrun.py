@@ -29,7 +29,12 @@ def pid():
     f = RUN / "mctest" / "pid"
     if not f.exists():
         return None
-    p = int(f.read_text())
+    try:
+        p = int(f.read_text())
+    except ValueError:
+        return None
+    if p <= 1:
+        return None
     try:
         os.killpg(p, 0)
         return p
@@ -37,20 +42,20 @@ def pid():
         return None
 
 
-def launch(world="test"):
-    if pid():
-        raise SystemExit("already running; stop it first")
-    for d in ("mctest/inbox", "mctest/outbox", "resourcepacks", "saves", "config"):
-        (RUN / d).mkdir(parents=True, exist_ok=True)
+def copy_packs():
     for pack in PACKS:
         # Copied, not linked: the game refuses a pack that is a link to outside its folder.
         src, dst = PROFILE / "resourcepacks" / pack, RUN / "resourcepacks" / pack
         if dst.is_symlink():
             dst.unlink()
         if not dst.exists() and src.exists():
-            shutil.copytree(src, dst) if src.is_dir() else shutil.copy2(src, dst)
-    if not (RUN / "saves" / world).exists():
-        shutil.copytree(PROFILE / "saves" / world, RUN / "saves" / world)
+            if src.is_dir():
+                shutil.copytree(src, dst)
+            else:
+                shutil.copy2(src, dst)
+
+
+def write_options():
     opts = dict(OPTIONS)
     opts["resourcePacks"] = json.dumps(["vanilla", "fabric"] + [f"file/{p}" for p in reversed(PACKS)])
     lines = (PROFILE / "options.txt").read_text().splitlines()
@@ -64,6 +69,19 @@ def launch(world="test"):
             out.append(line)
     out += [f"{k}:{v}" for k, v in opts.items() if k not in seen]
     (RUN / "options.txt").write_text("\n".join(out) + "\n")
+
+
+def launch(world="test"):
+    if not world or world in (".", "..") or Path(world).name != world:
+        raise SystemExit("world must be a single folder name")
+    if pid():
+        raise SystemExit("already running; stop it first")
+    for d in ("mctest/inbox", "mctest/outbox", "resourcepacks", "saves", "config"):
+        (RUN / d).mkdir(parents=True, exist_ok=True)
+    copy_packs()
+    if not (RUN / "saves" / world).exists():
+        shutil.copytree(PROFILE / "saves" / world, RUN / "saves" / world)
+    write_options()
     cfg = RUN / "config" / "emf_compat.json"
     if not cfg.exists():
         cfg.write_text(json.dumps({"configVersion": 1, "booleans": {"debug.decisions": True}, "numbers": {}}, indent=2))

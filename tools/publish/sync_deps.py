@@ -17,6 +17,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from transport import open_api
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -63,16 +64,26 @@ def patch(version_id: str, deps: list[dict], token: str) -> None:
                                  data=json.dumps({"dependencies": deps}).encode(),
                                  headers={"Authorization": token, "User-Agent": mr.UA,
                                           "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=30) as r:
+    with open_api(req, timeout=30) as r:
         if r.status != 204:
             raise RuntimeError(f"HTTP {r.status}")
 
 
-def main() -> int:
-    apply = "--apply" in sys.argv
+def matching_version(mod, published):
+    same = [v for v in published
+            if mod["loader"] in v["loaders"] and mod["game_version"] in v["game_versions"]]
+    for version in same:
+        if version["version_number"] == mod["version_number"]:
+            return version
+    return max(same, key=lambda v: v["date_published"], default=None)
+
+
+def plan_changes():
     data = json.loads(MAP.read_text())
     by_project: dict[str, list[dict]] = {}
     for mod in data["modules"]:
+        if not mod.get("project_id"):
+            continue
         by_project.setdefault(mod["project_id"], []).append(mod)
 
     todo = []
@@ -82,14 +93,9 @@ def main() -> int:
         if published is None:
             continue  # not on Modrinth yet
         for mod in mods:
-            same = [v for v in published
-                    if mod["loader"] in v["loaders"] and mod["game_version"] in v["game_versions"]]
-            match = [v for v in same if v["version_number"] == mod["version_number"]]
-            if not match:
-                match = sorted(same, key=lambda v: v["date_published"], reverse=True)[:1]
-            if not match:
+            v = matching_version(mod, published)
+            if v is None:
                 continue
-            v = match[0]
             have = {d["project_id"]: d["dependency_type"] for d in v["dependencies"] if d.get("project_id")}
             want = {**have, **wanted(mod)}
             if have == want:
@@ -103,7 +109,12 @@ def main() -> int:
             print(f'{label:48} {mod["loader"]:9} {mod["game_version"]:8} ' + "; ".join(diff))
             todo.append((v["id"], merge_dependencies(v["dependencies"], wanted(mod)),
                          {**mod, "name": label}))
+    return todo
 
+
+def main() -> int:
+    apply = "--apply" in sys.argv
+    todo = plan_changes()
     print(f"\n{len(todo)} version(s) on Modrinth differ from the map.")
     if not todo:
         return 0

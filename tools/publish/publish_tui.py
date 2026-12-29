@@ -23,6 +23,7 @@ import textwrap
 import time
 import urllib.error
 import urllib.request
+from transport import open_api
 
 import curseforge as cf
 import publish as mr
@@ -114,7 +115,7 @@ def message(win, text: str) -> None:
 
 def modrinth_user(token: str) -> str:
     req = urllib.request.Request(f"{mr.API}/user", headers={"Authorization": token, "User-Agent": mr.UA})
-    with urllib.request.urlopen(req, timeout=30) as r:
+    with open_api(req, timeout=30) as r:
         return json.load(r)["username"]
 
 
@@ -144,22 +145,60 @@ KEYCHAIN = {"Modrinth": "emf-modrinth-token", "CurseForge": "emf-curseforge-toke
 def keychain_read(site: str) -> str:
     """The token stored for a site; empty when there is none or no Keychain at all."""
     try:
-        r = subprocess.run(["security", "find-generic-password", "-s", KEYCHAIN[site], "-w"],
-                           capture_output=True, text=True, timeout=15)
-    except (OSError, subprocess.TimeoutExpired):
+        r = subprocess.run(["/usr/bin/security", "find-generic-password", "-s", KEYCHAIN[site], "-w"],
+                           capture_output=True, text=True, timeout=15, check=True)
+    except (OSError, subprocess.SubprocessError):
         return ""
-    return r.stdout.strip() if r.returncode == 0 else ""
+    return r.stdout.strip()
 
 
 def keychain_write(site: str, token: str) -> bool:
     """Stores a token, replacing an older one. It goes to `security` on stdin, never on its command line."""
     account = os.environ.get("USER", "emf-compat")
+    if not token or any(c in account + token for c in '"\\\r\n\x00'):
+        return False
     command = f'add-generic-password -U -a "{account}" -s "{KEYCHAIN[site]}" -w "{token}"\n'
     try:
-        r = subprocess.run(["security", "-i"], input=command, capture_output=True, text=True, timeout=15)
-    except (OSError, subprocess.TimeoutExpired):
+        subprocess.run(["/usr/bin/security", "-i"], input=command, capture_output=True, text=True, timeout=15, check=True)
+    except (OSError, subprocess.SubprocessError):
         return False
-    return r.returncode == 0 and keychain_read(site) == token
+    return keychain_read(site) == token
+
+
+def verify_sites(win, use, tokens, stored, notes, save):
+    ok = {}
+    for s in SITES:
+        if not use[s]:
+            continue
+        message(win, f"Checking the {s} token…")
+        try:
+            if s == "Modrinth":
+                try:
+                    notes[s] = (f"signed in as {modrinth_user(tokens[s])}", 1)
+                except urllib.error.HTTPError as e:
+                    if e.code != 401:
+                        raise
+                    # Modrinth answers 401 alike for a bad token and for one without "Read user data",
+                    # and a publishing token needs only "Create versions": it gets tried at the first upload.
+                    notes[s] = ("not checked: the token cannot read the account; the first upload tries it", 4)
+                    NOTICES.append("Modrinth token not checked (no Read user data scope) - the first upload tries it")
+            else:
+                cf.check_token(tokens[s])
+                notes[s] = ("accepted", 1)
+            ok[s] = tokens[s]
+        except urllib.error.HTTPError as e:
+            notes[s], tokens[s] = (f"refused (HTTP {e.code})" + (" - the Keychain one is stale" if stored[s] else ""), 3), ""
+        except OSError as e:
+            notes[s] = (f"no answer: {e}", 3)
+    if len(ok) == sum(use.values()):
+        if save:
+            for s, token in ok.items():
+                if token != stored[s]:
+                    message(win, f"Saving the {s} token to Keychain…")
+                    if not keychain_write(s, token):
+                        notes[s] = ("accepted, but Keychain did not take it", 3)
+        return ok
+    return None
 
 
 def login(win) -> dict[str, str] | None:
@@ -210,37 +249,8 @@ def login(win) -> dict[str, str] | None:
                         notes[s] = ("Ticked, but no token: paste one or untick the site.", 3)
                 continue
             curses.curs_set(0)
-            ok = {}
-            for s in SITES:
-                if not use[s]:
-                    continue
-                message(win, f"Checking the {s} token…")
-                try:
-                    if s == "Modrinth":
-                        try:
-                            notes[s] = (f"signed in as {modrinth_user(tokens[s])}", 1)
-                        except urllib.error.HTTPError as e:
-                            if e.code != 401:
-                                raise
-                            # Modrinth answers 401 alike for a bad token and for one without "Read user data",
-                            # and a publishing token needs only "Create versions": it gets tried at the first upload.
-                            notes[s] = ("not checked: the token cannot read the account; the first upload tries it", 4)
-                            NOTICES.append("Modrinth token not checked (no Read user data scope) - the first upload tries it")
-                    else:
-                        cf.check_token(tokens[s])
-                        notes[s] = ("accepted", 1)
-                    ok[s] = tokens[s]
-                except urllib.error.HTTPError as e:
-                    notes[s], tokens[s] = (f"refused (HTTP {e.code})" + (" - the Keychain one is stale" if stored[s] else ""), 3), ""
-                except OSError as e:
-                    notes[s] = (f"no answer: {e}", 3)
-            if len(ok) == sum(use.values()):
-                if save:
-                    for s, token in ok.items():
-                        if token != stored[s]:
-                            message(win, f"Saving the {s} token to Keychain…")
-                            if not keychain_write(s, token):
-                                notes[s] = ("accepted, but Keychain did not take it", 3)
+            ok = verify_sites(win, use, tokens, stored, notes, save)
+            if ok is not None:
                 return ok
             curses.curs_set(1)
         elif ch in (curses.KEY_BACKSPACE, "\x7f", "\b"):
@@ -285,7 +295,7 @@ def load_state(win, sites: dict[str, str]) -> tuple[list[Addon], list[str]]:
                     there = key in keys
                     same_build = [k[2] for k in keys if k[:2] == key[:2]]
                     v.on_site[s] = max(same_build, key=number, default=None)
-                except (urllib.error.URLError, OSError) as e:
+                except OSError as e:
                     v.state[s], v.why[s] = PROBLEM, f"could not read {s}: {e}"
                     errors.append(f"{addon.name} / {s}: {e}")
                     continue

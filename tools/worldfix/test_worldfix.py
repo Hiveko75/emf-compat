@@ -27,9 +27,8 @@ class WorldCopyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "level.dat"
             nbt.save(path, "", {})
-            with patch.object(Path, "replace", side_effect=OSError):
-                with self.assertRaises(OSError):
-                    nbt.save(path, "new", {})
+            with patch.object(Path, "replace", side_effect=OSError), self.assertRaises(OSError):
+                nbt.save(path, "new", {})
             self.assertEqual(("", {}), nbt.load(path))
             self.assertEqual([path], list(path.parent.iterdir()))
 

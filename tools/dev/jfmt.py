@@ -1,9 +1,18 @@
 """Whitespace-only tidy of densely written Java: spaces round assignment and comparison operators,
 after commas and keywords, before an opening brace; one statement to a line. Literals and comments
 are left alone, and the result is checked to differ from the source in whitespace only."""
-import re, sys
+import re
+import sys
+from pathlib import Path
 
 OPS = r">>>=|<<=|>>=|==|!=|<=|>=|&&|\|\||\+=|-=|\*=|/=|%=|&=|\|=|\^=|->|="
+
+
+def quoted_end(src, start):
+    i = start + 1
+    while i < len(src) and src[i] != src[start]:
+        i += 2 if src[i] == "\\" else 1
+    return min(i + 1, len(src))
 
 
 def segments(src):
@@ -21,11 +30,8 @@ def segments(src):
         elif src[i:i + 3] == '"""':
             j = src.find('"""', i + 3)
             j = n if j < 0 else j + 3
-        elif c == '"' or c == "'":
-            j = i + 1
-            while j < n and src[j] != c:
-                j += 2 if src[j] == "\\" else 1
-            j += 1
+        elif c in ('"', "'"):
+            j = quoted_end(src, i)
         else:
             i += 1
             continue
@@ -41,6 +47,20 @@ def segments(src):
 NUM = re.compile(r"(?<![\w.])(?:\d[\w.]*|\.\d[\w]*)(?:(?<=[eE])[+-]\d\w*)?")
 
 
+def generic_start(code, i):
+    prefix = code[:i].rstrip()
+    before = re.search(r"([A-Za-z_][\w]*)$", prefix)
+    after = code[i + 1:i + 2]
+    if not after or not (after.isalpha() or after in "?>"):
+        return False
+    if prefix.endswith("."):
+        return True
+    if before is None:
+        return False
+    name = before.group()
+    return name[0].isupper() or name in ("static", "public", "private", "protected", "final")
+
+
 def angles(code):
     """Spaces round < and > where they compare; the brackets of a generic type are left alone."""
     out, open_generics, i, n = [], 0, 0, len(code)
@@ -51,38 +71,21 @@ def angles(code):
             out.append(code[i:i + width])
             i += width
             continue
+        if c in "<>" and not (c == ">" and open_generics or c == "<" and generic_start(code, i)):
+            while out and out[-1] in " \t":
+                out.pop()
+            out.append(f" {c} ")
+            i += 1
+            while i < n and code[i] in " \t":
+                i += 1
+            continue
         if c == "<":
-            before = re.search(r"([A-Za-z_][\w]*)?\s*$", code[:i]).group(1)
-            after = code[i + 1:i + 2]
-            generic = (before is not None and (before[0].isupper() or before in ("static", "public", "private", "protected", "final"))
-                       or code[:i].rstrip().endswith(".")) and (after.isalpha() or after in "?>")
-            if generic:
-                open_generics += 1
-                out.append(c)
-            else:
-                while out and out[-1] in " \t":
-                    out.pop()
-                out.append(" < ")
-                i += 1
-                while i < n and code[i] in " \t":
-                    i += 1
-                continue
+            open_generics += 1
         elif c == ">":
-            if open_generics:
-                open_generics -= 1
-                out.append(c)
-            else:
-                while out and out[-1] in " \t":
-                    out.pop()
-                out.append(" > ")
-                i += 1
-                while i < n and code[i] in " \t":
-                    i += 1
-                continue
-        else:
-            if c in ";{}":
-                open_generics = 0
-            out.append(c)
+            open_generics -= 1
+        elif c in ";{}":
+            open_generics = 0
+        out.append(c)
         i += 1
     return "".join(out)
 
@@ -93,7 +96,7 @@ def arithmetic(code):
 
     def keep(m):
         kept.append(m.group(0))
-        return "\x00%d\x00" % (len(kept) - 1)
+        return f"\x00{len(kept) - 1}\x00"
 
     code = NUM.sub(keep, code)
     code = re.sub(r"(?<=[\w)\]\x00])[ \t]*(?<![+\-*/])([*/%]|\+(?![+=])|-(?![\-=>]))[ \t]*(?=[\w(.\x00!~+\-])",
@@ -105,8 +108,8 @@ def arithmetic(code):
 
 
 def tidy(code):
-    code = re.sub(r"(?<=\S)[ \t]*(%s)[ \t]*(?=\S)" % OPS, lambda m: " " + m.group(1) + " ", code)
-    code = re.sub(r"(?m)^([ \t]*)(%s)[ \t]*(?=\S)" % OPS, lambda m: m.group(1) + m.group(2) + " ", code)
+    code = re.sub(rf"(?<=\S)[ \t]*({OPS})[ \t]*(?=\S)", lambda m: " " + m.group(1) + " ", code)
+    code = re.sub(rf"(?m)^([ \t]*)({OPS})[ \t]*(?=\S)", lambda m: m.group(1) + m.group(2) + " ", code)
     code = re.sub(r",(?=[^\s])", ", ", code)
     code = re.sub(r"\b(if|for|while|switch|catch|synchronized)\(", r"\1 (", code)
     code = re.sub(r"\)\{", ") {", code)
@@ -134,9 +137,7 @@ def colons(line_code):
 ATOM = re.compile("\x01(\\d+)\x01")
 
 
-def split_statements(line, kinds):
-    """`a; b;` at statement level becomes two lines; a for header and an inline block stay whole."""
-    indent = re.match(r"[ \t]*", line).group(0)
+def statement_cuts(line):
     depth = brace = 0
     cuts = []
     for k, ch in enumerate(line):
@@ -150,6 +151,13 @@ def split_statements(line, kinds):
             brace -= 1
         elif ch == ";" and depth == 0 and brace == 0:
             cuts.append(k + 1)
+    return cuts
+
+
+def split_statements(line, kinds):
+    """`a; b;` at statement level becomes two lines; a for header and an inline block stay whole."""
+    indent = re.match(r"[ \t]*", line).group(0)
+    cuts = statement_cuts(line)
     if not cuts:
         return [line]
     out, start = [], 0
@@ -180,27 +188,33 @@ def fmt(src):
         else:
             kept.append(t)
             kinds.append("comment" if t.startswith("/") else "literal")
-            text.append("\x01%d\x01" % (len(kept) - 1))
+            text.append(f"\x01{len(kept) - 1}\x01")
     body = tidy("".join(text))
     lines = []
     for line in body.split("\n"):
         lines += split_statements(colons(line), kinds)
     out = "\n".join(l.rstrip() if l.strip() else "" for l in lines)
     out = ATOM.sub(lambda m: kept[int(m.group(1))], out)
-    assert squeeze(out) == squeeze(src), "not a whitespace-only change"
+    if squeeze(out) != squeeze(src):
+        raise ValueError("not a whitespace-only change")
     return out
 
 
-if __name__ == "__main__":
+def main(paths):
     changed = 0
-    for path in sys.argv[1:]:
-        src = open(path, encoding="utf-8").read()
+    for name in paths:
+        path = Path(name)
+        src = path.read_text(encoding="utf-8")
         try:
             out = fmt(src)
-        except AssertionError as e:
+        except ValueError as e:
             print("SKIP", path, e)
             continue
         if out != src:
-            open(path, "w", encoding="utf-8").write(out)
+            path.write_text(out, encoding="utf-8")
             changed += 1
-    print(changed, "files changed of", len(sys.argv) - 1)
+    print(changed, "files changed of", len(paths))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
