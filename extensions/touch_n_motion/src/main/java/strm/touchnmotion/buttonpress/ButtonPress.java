@@ -68,6 +68,9 @@ import strm.touchnmotion.buttonpress.aeronautics.ThrottleLever;
  * button on the floor the player stands on, in front of or beside a foot.</p>
  */
 public final class ButtonPress implements InteractionProvider {
+    /** The grips worked out in the solve going on now; emptied as each one starts. */
+    private static final java.util.Map<Long, Vec3> GRIPS = new java.util.HashMap<>();
+
 
     public static final ButtonPress INSTANCE = new ButtonPress();
     public static final String KEY_ENABLED = "buttonpress.enabled";
@@ -462,9 +465,6 @@ public final class ButtonPress implements InteractionProvider {
         // reach, aiming the hand: worked out once.
         return GRIPS.computeIfAbsent(pos.asLong(), k -> SubLevels.toWorld(player.level(), pos, localGrip(player, pos, block)));
     }
-
-    /** The grips worked out in the solve going on now; emptied as each one starts. */
-    private static final java.util.Map<Long, Vec3> GRIPS = new java.util.HashMap<>();
 
     private static Vec3 localGrip(AbstractClientPlayer player, BlockPos pos, BlockState block) {
         Level level = player.level();

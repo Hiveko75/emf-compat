@@ -17,6 +17,9 @@ import java.util.concurrent.atomic.AtomicReference;
  * looked through without that mod - a {@code LinkageError}: the class it extends is tried next.</p>
  */
 public final class ModAccess {
+    /** Asked for every block a foot's ray lands on: the walk up the class is done once for each. */
+    private static final ConcurrentHashMap<String, ClassValue<Boolean>> IS = new ConcurrentHashMap<>();
+
 
     private final String name;
     /** The method's parameters; {@code null} for a no-argument method or a field. */
@@ -83,9 +86,6 @@ public final class ModAccess {
     public static boolean is(Class<?> type, String className) {
         return IS.computeIfAbsent(className, ModAccess::hierarchy).get(type);
     }
-
-    /** Asked for every block a foot's ray lands on: the walk up the class is done once for each. */
-    private static final ConcurrentHashMap<String, ClassValue<Boolean>> IS = new ConcurrentHashMap<>();
 
     private static ClassValue<Boolean> hierarchy(String name) {
         return new ClassValue<>() {

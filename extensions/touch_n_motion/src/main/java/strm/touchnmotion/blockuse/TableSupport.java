@@ -18,6 +18,13 @@ import strm.touchnmotion.interaction.FrameClock;
  * step as the weight comes onto the hands, the hips back, and home by a step.
  */
 public final class TableSupport {
+    /** Seconds the lean on a table comes on and goes off in, and how far the torso leans forward over it, radians: a fence's. */
+    private static final double LEAN_SECONDS = LeanStance.EASE_SECONDS;
+    static final float LEAN = LeanStance.LEAN;
+    private static final org.slf4j.Logger STANCE_LOG = org.slf4j.LoggerFactory.getLogger("EMFCompatTable");
+    /** Blocks between the feet and the table's side, at most, to lean on it: stood right at it. */
+    private static final double CLOSE = .6;
+
     static final class State {
         final TableSupportMotion motion = new TableSupportMotion();
         final Quaternionf turn = new Quaternionf();
@@ -58,13 +65,6 @@ public final class TableSupport {
         LeanStance.apply(s.stance, s.player, s.frame, parts, on, s.leaning * Math.min(1f, owned), right,
                 STANCE_LOG, "TableStance");
     }
-
-    /** Seconds the lean on a table comes on and goes off in, and how far the torso leans forward over it, radians: a fence's. */
-    private static final double LEAN_SECONDS = LeanStance.EASE_SECONDS;
-    static final float LEAN = LeanStance.LEAN;
-    private static final org.slf4j.Logger STANCE_LOG = org.slf4j.LoggerFactory.getLogger("EMFCompatTable");
-    /** Blocks between the feet and the table's side, at most, to lean on it: stood right at it. */
-    private static final double CLOSE = .6;
 
     /** Whether the player stands right at the block: their feet within {@link #CLOSE} of its sides, across the ground. */
     static boolean close(AbstractClientPlayer player, net.minecraft.core.BlockPos pos) {

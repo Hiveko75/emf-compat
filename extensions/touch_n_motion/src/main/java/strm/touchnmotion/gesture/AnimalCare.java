@@ -30,6 +30,9 @@ import strm.touchnmotion.pose.BodyPose;
  * along the wool, the other hand on its back.
  */
 public final class AnimalCare extends Gesture {
+    /** No further from the animal than this, blocks, for a hand to be put out to it at all. */
+    private static final double NEAR = 2;
+
     public static final AnimalCare INSTANCE = new AnimalCare();
     public static final String KEY_ENABLED = "animalcare.enabled";
     public static final String KEY_FEED = "animalcare.feed", KEY_STROKE = "animalcare.stroke", KEY_MILK = "animalcare.milk", KEY_SHEAR = "animalcare.shear";
@@ -86,8 +89,6 @@ public final class AnimalCare extends Gesture {
         play.right = Body.right(player, mainHand);
     }
 
-    /** No further from the animal than this, blocks, for a hand to be put out to it at all. */
-    private static final double NEAR = 2;
     /** How far up the free hand waits for its turn, of the way to where it will work. */
     private static final float WAITS = .3f;
 

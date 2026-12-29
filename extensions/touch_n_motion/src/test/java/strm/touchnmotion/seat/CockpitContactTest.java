@@ -4,6 +4,23 @@ import org.joml.Quaternionf;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 class CockpitContactTest {
+    @Test void sideControlsKeepExactContactsAndBoundRecoveryForUnreachableKeys() {
+        var r = new Vector3f(-5, -10, 0);
+        var l = new Vector3f(5, -10, 0);
+        var rt = new Vector3f(r).add(0, 0, -11);
+        var lt = new Vector3f(l).add(0, 0, -11);
+        var previous = new Quaternionf();
+        assertTrue(CockpitContact.fit(previous, r, l, rt, lt, true).equals(previous, 1e-6f));
+
+        lt.set(40, -10, -11);
+        var correction = CockpitContact.fit(previous, r, l, rt, lt, true);
+        assertTrue(correction.isFinite());
+        assertTrue(correction.getEulerAnglesZYX(new Vector3f()).length() <= Math.toRadians(30) + 1e-5);
+        assertTrue(CockpitContact.gap(correction, r, l, rt, lt) < CockpitContact.gap(previous, r, l, rt, lt));
+        assertEquals(new Quaternionf(), previous);
+        assertEquals(new Vector3f(40, -10, -11), lt);
+    }
+
     @Test void nearKeyCorrectionIsBoundedAndImprovesBothContactErrorsTogether() {
         var r = new Vector3f(-7, -11, 0);
         var l = new Vector3f(3, -11, 0);

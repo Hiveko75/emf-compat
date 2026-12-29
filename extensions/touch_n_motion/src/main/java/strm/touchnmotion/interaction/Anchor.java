@@ -5,6 +5,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * What a player stands on - the world, or a Sable sub-level - and how they move across it. On a
@@ -16,6 +17,8 @@ import net.minecraft.world.phys.Vec3;
  * {@link Entity#getDeltaMovement()}), so nothing changes there. Worked out once a tick per player.</p>
  */
 public final class Anchor {
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("TouchNMotionAnchor");
+
     /** How long a sub-level stays the support once the player is off it in the air: a jump on the deck. */
     private static final int HOLD_TICKS = 10;
     /**
@@ -70,7 +73,6 @@ public final class Anchor {
         boolean jumped, footing;
     }
 
-    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("TouchNMotionAnchor");
     private static final EntityStates<State> STATES = new EntityStates<>(State::new);
 
     private Anchor() {
@@ -138,12 +140,11 @@ public final class Anchor {
         return (float) Math.min(distance, Math.min(s.motion.horizontalDistance(), s.groundSpeed + AIR_STEER));
     }
 
-    private static boolean saidFailed;
+    private static final AtomicBoolean FAILURE_LOGGED = new AtomicBoolean();
 
     /** A failure where the game or EMF asked: said once, the game's own answer kept. */
     public static void failed(RuntimeException e) {
-        if (saidFailed) return;
-        saidFailed = true;
+        if (!FAILURE_LOGGED.compareAndSet(false, true)) return;
         LOGGER.warn("[Anchor] the support on a sub-level could not be worked out; the game's own answer is kept", e);
     }
 

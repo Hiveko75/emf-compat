@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Optional ParCool bridge. ParCool animates the whole body for its moves; in the moves listed in
@@ -56,7 +57,7 @@ public final class ParCoolActivity {
     private static final V4 FOUR = four();
     private static final AnimationProbe THREE = FOUR == null ? three() : null;
     private static final Map<UUID, Seen> SEEN = new HashMap<>();
-    private static boolean warned;
+    private static final AtomicBoolean FAILURE_LOGGED = new AtomicBoolean();
 
     private ParCoolActivity() {
     }
@@ -111,8 +112,7 @@ public final class ParCoolActivity {
     }
 
     private static void warn(Exception e) {
-        if (warned) return;
-        warned = true;
+        if (!FAILURE_LOGGED.compareAndSet(false, true)) return;
         LOGGER.warn("Could not read ParCool's animations; this addon stays on during its moves", e);
     }
 

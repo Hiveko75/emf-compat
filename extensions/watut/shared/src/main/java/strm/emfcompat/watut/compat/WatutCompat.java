@@ -28,6 +28,13 @@ public final class WatutCompat {
      * @param head head (GUI look-at-screen / idle droop / transition lerp)
      */
     public record WatutPose(boolean arms, boolean head) {
+        @Nullable
+        static WatutPose select(boolean gui, boolean typing, boolean idle, boolean lerping) {
+            // WATUT continues adjusting both groups throughout a transition.
+            if (gui || lerping) return new WatutPose(true, true);
+            if (typing || idle) return new WatutPose(typing, idle);
+            return null;
+        }
     }
 
     private WatutCompat() {
@@ -50,7 +57,7 @@ public final class WatutCompat {
 
         // WATUT does not pose the local player's own-inventory paper doll.
         Minecraft mc = Minecraft.getInstance();
-        if (player == mc.player && mc.screen instanceof InventoryScreen && player.isAlive()) {
+        if (isInventoryPreview(player, mc)) {
             return null;
         }
 
@@ -59,6 +66,15 @@ public final class WatutCompat {
             return null;
         }
 
+        return resolve(status);
+    }
+
+    private static boolean isInventoryPreview(Player player, Minecraft mc) {
+        return player == mc.player && mc.screen instanceof InventoryScreen && player.isAlive();
+    }
+
+    @Nullable
+    private static WatutPose resolve(PlayerStatus status) {
         boolean gui = ConfigClient.showPlayerAnimation_Gui
                 && ConfigServerControlledSyncedToClient.showPlayerAnimation_Gui
                 && status.getPlayerGuiState() != PlayerStatus.PlayerGuiState.NONE;
@@ -68,13 +84,6 @@ public final class WatutCompat {
         boolean idle = ConfigClient.showPlayerAnimation_Idle
                 && ConfigServerControlledSyncedToClient.showPlayerAnimation_Idle
                 && status.isIdle();
-        // WATUT keeps adjusting the model while its transition lerp runs;
-        // keep capturing both groups so the lerp plays out instead of snapping.
-        boolean lerping = status.isLerping();
-
-        if (!gui && !typing && !idle && !lerping) {
-            return null;
-        }
-        return new WatutPose(gui || typing || lerping, gui || idle || lerping);
+        return WatutPose.select(gui, typing, idle, status.isLerping());
     }
 }

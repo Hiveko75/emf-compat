@@ -12,6 +12,7 @@ import java.util.WeakHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Uncrosses an illager's arms while it plays an instrument.
@@ -87,11 +88,10 @@ public final class IllagerArms extends EMFAnimationApi.EMFAnimationHook {
         }
     }
 
-    private static boolean emfcompat$failureLogged;
+    private static final AtomicBoolean FAILURE_LOGGED = new AtomicBoolean();
 
     private static void emfcompat$failed(Throwable t) {
-        if (emfcompat$failureLogged) return;
-        emfcompat$failureLogged = true;
+        if (!FAILURE_LOGGED.compareAndSet(false, true)) return;
         org.slf4j.LoggerFactory.getLogger("emf_compat").warn("[EMF Compat] {} failed; skipped so EMF keeps animating the model",
                 IllagerArms.class.getSimpleName(), t);
     }

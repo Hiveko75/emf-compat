@@ -1,15 +1,9 @@
 package strm.neaemfcompat.mixin;
 
-import dev.tr7zw.notenoughanimations.animations.hands.NarutoRunningAnimation;
 import dev.tr7zw.notenoughanimations.logic.AnimationProvider;
 import dev.tr7zw.notenoughanimations.api.BasicAnimation;
-import dev.tr7zw.notenoughanimations.animations.fullbody.BurningAnimation;
-import dev.tr7zw.notenoughanimations.animations.fullbody.FreezingAnimation;
-import dev.tr7zw.notenoughanimations.versionless.NEABaseMod;
-import dev.tr7zw.notenoughanimations.versionless.animations.BodyPart;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -20,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import strm.emfcompat.core.ActiveParts;
 import strm.emfcompat.core.PoseManager;
 import strm.neaemfcompat.NEAEMFCompatClient;
-import strm.neaemfcompat.compat.EMFCompat;
+import strm.neaemfcompat.compat.AnimationSelection;
 
 @Mixin(AnimationProvider.class)
 public class AnimationProviderMixin {
@@ -54,38 +48,11 @@ public class AnimationProviderMixin {
         BasicAnimation[] animation = this.neaemfcompat$animationArray;
 
         if (animation == null) return;
-        boolean leftArm = EMFCompat.shouldPauseForAnimation(animation[BodyPart.LEFT_ARM.ordinal()]);
-        boolean rightArm = EMFCompat.shouldPauseForAnimation(animation[BodyPart.RIGHT_ARM.ordinal()]);
-
-        boolean leftLeg = false;
-        boolean rightLeg = false;
-        if (NEABaseMod.config.enableHorseLegAnimation) {
-            Entity vehicle = entity.getVehicle();
-            if (vehicle instanceof AbstractHorse) {
-                leftLeg = true;
-                rightLeg = true;
-            }
-        }
-
-        if (entity.isSprinting()) {
-            boolean hasBurningOrFreezingOrNaruto = false;
-            for (BasicAnimation anim : animation) {
-                if (anim instanceof BurningAnimation || anim instanceof FreezingAnimation || anim instanceof NarutoRunningAnimation) {
-                    hasBurningOrFreezingOrNaruto = true;
-                    break;
-                }
-            }
-            if (!hasBurningOrFreezingOrNaruto && !leftLeg && !rightLeg) {
-                PoseManager.clearPoses(entity.getUUID());
-                return;
-            }
-        }
-
-        if (!leftArm && !rightArm && !leftLeg && !rightLeg) {
+        ActiveParts parts = AnimationSelection.forPlayer(entity, animation, AbstractHorse.class);
+        if (parts == null) {
             PoseManager.clearPoses(entity.getUUID());
-            return;
+        } else {
+            PoseManager.setActiveParts(entity.getUUID(), parts, model);
         }
-
-        PoseManager.setActiveParts(entity.getUUID(), new ActiveParts(leftArm, rightArm, leftLeg, rightLeg), model);
     }
 }

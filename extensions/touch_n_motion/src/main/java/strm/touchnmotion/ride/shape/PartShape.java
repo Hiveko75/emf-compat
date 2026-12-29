@@ -26,8 +26,6 @@ import java.util.Set;
  */
 public final class PartShape {
 
-    /** Pixels: a hoof's box is no wider than this and at least this tall, its sole within this of the lowest. */
-    private static final float HOOF_WIDEST = 7f, HOOF_SHORTEST = 3f, SOLE_TOLERANCE = 1.5f;
     private static final Map<Class<?>, List<Field>> PART_FIELDS = new IdentityHashMap<>();
 
     private PartShape() {
@@ -40,34 +38,8 @@ public final class PartShape {
         List<float[]> boxes = new ArrayList<>();
         Set<ModelPart> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         for (ModelPart root : roots) collect(root, 0f, 0f, 0f, boxes, seen);
-        if (boxes.isEmpty()) return null;
-        float[] barrel = null;
-        float most = 0f;
-        float lowest = -Float.MAX_VALUE;
-        for (float[] b : boxes) {
-            float volume = (b[3] - b[0]) * (b[4] - b[1]) * (b[5] - b[2]);
-            if (volume > most) { most = volume; barrel = b; }
-            lowest = Math.max(lowest, b[4]);
-        }
-        if (barrel == null) return null;
-        float halfWidth = (barrel[3] - barrel[0]) / 2f;
-        float middleX = (barrel[0] + barrel[3]) / 2f, middleZ = (barrel[2] + barrel[5]) / 2f;
-        float[][] hooves = new float[4][];
-        float[] soles = new float[4];
-        for (float[] b : boxes) {
-            if (b == barrel || b[4] < lowest - SOLE_TOLERANCE) continue;
-            if (b[3] - b[0] > HOOF_WIDEST || b[5] - b[2] > HOOF_WIDEST || b[4] - b[1] < HOOF_SHORTEST) continue;
-            float x = (b[0] + b[3]) / 2f, z = (b[2] + b[5]) / 2f;
-            if (Math.abs(x - middleX) < 0.5f) continue;
-            int quarter = (x < middleX ? 0 : 1) + (z > middleZ ? 0 : 2);
-            if (hooves[quarter] == null || b[4] > soles[quarter]) {
-                hooves[quarter] = new float[]{x, z};
-                soles[quarter] = b[4];
-            }
-        }
-        boolean four = hooves[0] != null && hooves[1] != null && hooves[2] != null && hooves[3] != null;
-        float scale = strm.touchnmotion.platform.Platform.rendererScale(mount);
-        return new MountShape(halfWidth, four ? hooves : null, lowest, scale, "parts");
+        MountGeometry geometry = MountGeometry.measure(boxes);
+        return geometry == null ? null : geometry.scaled(strm.touchnmotion.platform.Platform.rendererScale(mount));
     }
 
     /** The renderer's model for this mount; {@code null} for a renderer without one. */

@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import strm.touchnmotion.blockuse.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * The value boxes of Create's blocks - the small panels on a block a value is set on, a filter
@@ -57,7 +58,7 @@ public final class ValuePanel implements BlockTarget {
     private static final Map<Class<?>, Boolean> SMART_ENTITIES = new HashMap<>();
     private static final Map<Class<?>, Kind> KINDS = new HashMap<>();
     private static final Map<String, Optional<AccessibleObject>> MEMBERS = new HashMap<>();
-    private static boolean warned;
+    private static final AtomicBoolean FAILURE_LOGGED = new AtomicBoolean();
 
     private enum Kind {NONE, SETTINGS, LINK}
 
@@ -283,8 +284,7 @@ public final class ValuePanel implements BlockTarget {
     }
 
     private static void warn(String name, Object target, Exception e) {
-        if (warned) return;
-        warned = true;
+        if (!FAILURE_LOGGED.compareAndSet(false, true)) return;
         LoggerFactory.getLogger("EMFCompatBlockUse").warn("[BlockUse] cannot read {} on {}", name, target.getClass().getName(), e);
     }
 }

@@ -17,6 +17,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Sable's sub-levels (Create Aeronautics' craft): an assembled craft's blocks are kept in a plot
@@ -120,12 +121,11 @@ public final class SubLevels {
         }
     }
 
-    private static boolean saidStretched;
+    private static final AtomicBoolean STRETCH_LOGGED = new AtomicBoolean();
 
     /** A ray a sub-level's pose stretched, said once a game: what pose did it. */
     private static void stretched(Space space, Vec3 from, Vec3 to, double worldLength) {
-        if (saidStretched) return;
-        saidStretched = true;
+        if (!STRETCH_LOGGED.compareAndSet(false, true)) return;
         LOGGER.warn("[SubLevels] a ray of {} blocks became {} in a sub-level and was not cast ({} -> {}); pose {}",
                 worldLength, from.distanceTo(to), from, to, space);
     }

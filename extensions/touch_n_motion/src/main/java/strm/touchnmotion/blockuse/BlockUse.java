@@ -69,6 +69,8 @@ import strm.touchnmotion.blockuse.vanilla.*;
  * as a lever's hand follows the handle over.</p>
  */
 public final class BlockUse implements InteractionProvider {
+    private static final Map<Block, BlockTarget[]> MATCHING = new IdentityHashMap<>();
+
 
     public static final BlockUse INSTANCE = new BlockUse();
     public static final String KEY_ENABLED = "blockuse.enabled";
@@ -620,8 +622,6 @@ public final class BlockUse implements InteractionProvider {
     private static BlockTarget[] targetsOf(BlockState block) {
         return MATCHING.computeIfAbsent(block.getBlock(), b -> TARGETS.stream().filter(t -> t.matches(block)).toArray(BlockTarget[]::new));
     }
-
-    private static final Map<Block, BlockTarget[]> MATCHING = new IdentityHashMap<>();
 
     /** The limbs balancing the reaching pose. Called after the pack has animated, before the torso. */
     public static void apply(UUID uuid, Function<String, ModelPart> parts) {
