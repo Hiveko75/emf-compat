@@ -11,6 +11,9 @@ class AnalysisConfigurationTest(unittest.TestCase):
         self.assertIn("src/client/java", roots["extensions/essential/fabric"])
         self.assertIn("platform/fabric-26.4/java", roots["extensions/touch_n_motion"])
         self.assertIn("src/test/java", roots["core/neoforge/1.21.1"])
+        for folder, consumer in configure.CONSUMERS.items():
+            self.assertIn(folder, roots)
+            self.assertIn(consumer, roots)
         self.assertGreaterEqual(len(roots), 65)
 
     def test_unknown_paths_fail(self):

@@ -23,8 +23,17 @@ def source_roots():
     return roots
 
 
+# Shared sources are compiled by each consumer. Index once using a real
+# consumer's classpath, with its matching coverage report when available.
+CONSUMERS = {
+    "core/shared": "core/fabric/26.4",
+    "extensions/takeaseat/fabric/shared": "extensions/takeaseat/fabric/26.2",
+    "extensions/gliders/shared": "extensions/gliders/fabric/26.2",
+}
+
+
 def bytecode(folder):
-    base = Path(folder)
+    base = Path(CONSUMERS.get(folder, folder))
     if folder == "extensions/essential/fabric":
         base /= "26.4"
     if folder in {"extensions/touch_n_motion", "extensions/better_combat/fabric"}:
@@ -46,7 +55,7 @@ def bytecode(folder):
 
 
 def coverage(folder):
-    base = Path(folder)
+    base = Path(CONSUMERS.get(folder, folder))
     if folder == "extensions/essential/fabric":
         base /= "26.4"
     elif folder == "extensions/touch_n_motion":
