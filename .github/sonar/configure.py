@@ -60,7 +60,10 @@ def configure():
         binaries, tests, libraries = bytecode(folder)
         settings.setdefault("sonar.java.binaries", binaries[0])
         settings[prefix + "projectBaseDir"] = folder
-        settings[prefix + "sources"] = ",".join(sorted(roots - {"src/test/java"}))
+        sources = roots - {"src/test/java"}
+        if (Path(folder) / "stonecutter.gradle.kts").is_file():
+            sources.add("stonecutter.gradle.kts")
+        settings[prefix + "sources"] = ",".join(sorted(sources))
         settings[prefix + "java.binaries"] = ",".join(binaries)
         settings[prefix + "java.libraries"] = ",".join(libraries)
         if "src/test/java" in roots:

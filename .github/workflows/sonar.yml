@@ -43,7 +43,7 @@ jobs:
           # Loom resolves the Core dependencies during add-on configuration.
           ./gradlew --configure-on-demand --stacktrace \
             :core-forge-1.20.1:jar :core-neoforge-1.21.1:jar \
-            :core-fabric-1.21.1:jar :core-fabric-1.21.11:jar \
+            :core-fabric-1.21.1:remapJar :core-fabric-1.21.11:remapJar \
             :core-fabric-26.1.2:jar :core-fabric-26.2:jar :core-fabric-26.3:jar
           ./gradlew -I .github/sonar/bytecode.gradle analysisBytecode --stacktrace
           python3 .github/sonar/configure.py
