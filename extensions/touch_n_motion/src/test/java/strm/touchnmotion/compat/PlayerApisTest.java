@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PlayerApisTest {
     public static final String SIT_LAYER = "sit";
-    private static Handler handler;
+    private static Handler handler = new Handler();
 
     public static Handler config() { return handler; }
 

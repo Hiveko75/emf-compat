@@ -109,20 +109,25 @@ public final class PlantReach implements InteractionProvider {
         Reach left = plants.isEmpty() ? null : reach(player, plants, context.frame(), LEFT_SHOULDER, 1f, selection.left);
         // Walking by the very edge of a field a plant is in reach for a frame or two and out again: the hand is not
         // sent out for those, and not called back for as short a gap.
-        right = selection.steady[0].of(right, context.dt());
-        left = selection.steady[1].of(left, context.dt());
+        right = selection.rightArm.advance(right, context.dt(), Reach::withoutSupport);
+        left = selection.leftArm.advance(left, context.dt(), Reach::withoutSupport);
         selection.right = right == null ? null : right.point;
         selection.left = left == null ? null : left.point;
-        if (right != null) {
-            if (right.box != null) strm.touchnmotion.interaction.HandContacts.rememberPlant(context, Effector.RIGHT_ARM, right.point, right.box);
-            else strm.touchnmotion.interaction.HandContacts.forget(context, id(), Effector.RIGHT_ARM);
-            out.add(Candidate.single(id(), Category.PASSIVE, PRIORITY, 0.5f, TIMING, Effector.RIGHT_ARM, right.aim));
-        }
-        if (left != null) {
-            if (left.box != null) strm.touchnmotion.interaction.HandContacts.rememberPlant(context, Effector.LEFT_ARM, left.point, left.box);
-            else strm.touchnmotion.interaction.HandContacts.forget(context, id(), Effector.LEFT_ARM);
-            out.add(Candidate.single(id(), Category.PASSIVE, PRIORITY, 0.5f, TIMING, Effector.LEFT_ARM, left.aim));
-        }
+        offer(context, out, Effector.RIGHT_ARM, right);
+        offer(context, out, Effector.LEFT_ARM, left);
+        trace(context, player, selection, plants, right, left);
+        context.decide(PlantGesture.sides(right, left));
+    }
+
+    private void offer(InteractionContext context, List<Candidate> out, Effector arm, Reach target) {
+        if (target == null) return;
+        if (target.box != null) strm.touchnmotion.interaction.HandContacts.rememberPlant(context, arm, target.point, target.box);
+        else strm.touchnmotion.interaction.HandContacts.forget(context, id(), arm);
+        out.add(Candidate.single(id(), Category.PASSIVE, PRIORITY, 0.5f, TIMING, arm, target.aim));
+    }
+
+    private static void trace(InteractionContext context, AbstractClientPlayer player, Selection selection,
+                              Map<BlockPos, AABB> plants, Reach right, Reach left) {
         if (strm.touchnmotion.DebugLog.trace() && !plants.isEmpty() && selection.pace.due(500_000_000L)) {
             BlockPos in = BlockPos.containing(player.getX(), player.getY() + .3, player.getZ());
             Vec3 from = context.frame().jointWorld(new Vector3f(RIGHT_SHOULDER)), hanging = context.frame().jointWorld(new Vector3f(RIGHT_SHOULDER).add(0, ARM, 0));
@@ -137,7 +142,6 @@ public final class PlantReach implements InteractionProvider {
                     right == null ? "-" : String.format("%.3f %.3f", right.aim[0], right.aim[1]),
                     left == null ? "-" : String.format("%.3f %.3f", left.aim[0], left.aim[1]));
         }
-        context.decide((right != null ? "R" : "-") + (left != null ? "L" : "-"));
     }
 
     private static String ineligible(AbstractClientPlayer player) {
@@ -155,7 +159,8 @@ public final class PlantReach implements InteractionProvider {
      */
     private static final class Selection {
         Vec3 right, left;
-        final Steady[] steady = {new Steady(), new Steady()};
+        final PlantGesture<Reach> rightArm = new PlantGesture<>();
+        final PlantGesture<Reach> leftArm = new PlantGesture<>();
         final strm.touchnmotion.DebugLog.Pace pace = new strm.touchnmotion.DebugLog.Pace();
         /** The plants round the player and where their tops are, looked up when the player changes block or this grows stale. */
         private final Map<BlockPos, AABB> plants = new HashMap<>();
@@ -195,39 +200,14 @@ public final class PlantReach implements InteractionProvider {
         return state.getBlock() instanceof net.minecraft.world.level.block.CropBlock || state.is(net.minecraft.tags.BlockTags.CROPS);
     }
 
-    /** Seconds: a plant has to be in reach this long before the hand goes out to it, and out of reach this long before the hand is let fall. */
-    private static final double DWELL_SECONDS = 0.12, LINGER_SECONDS = 0.1;
-
-    /** One hand's reach, steadied: taken up only once it has lasted, and kept through a short gap as it last was against the body. */
-    private static final class Steady {
-        private Reach last;
-        private double lasted, gone;
-        private boolean out;
-
-        Reach of(Reach now, double dt) {
-            if (now != null) {
-                lasted += dt;
-                gone = 0;
-                last = now;
-            } else {
-                gone += dt;
-                if (!out) lasted = 0;
-            }
-            if (!out && lasted >= DWELL_SECONDS) out = true;
-            if (out && gone > LINGER_SECONDS) {
-                out = false;
-                lasted = 0;
-                last = null;
-            }
-            // Through a gap the arm's own aim is kept - against the body, so the hand goes on with the walker - and no plant is leant on.
-            return !out ? null : now != null ? now : new Reach(last.aim, last.point, null);
-        }
-    }
-
     /** A plant broken or grown shows in the hands within this. */
     private static final long STALE_NANOS = 250_000_000L;
     private record Surface(Vec3 point, AABB box) {}
-    private record Reach(float[] aim, Vec3 point, AABB box) {}
+    private record Reach(float[] aim, Vec3 point, AABB box) {
+        Reach withoutSupport() {
+            return new Reach(aim, point, null);
+        }
+    }
 
     private static Reach reach(AbstractClientPlayer player, Map<BlockPos, AABB> plants, IKFrame frame, Vector3f shoulder, float out, Vec3 previous) {
         Vector3f sidewaysWorld = frame.modelToWorld().transformDirection(new Vector3f(out, 0, 0));

@@ -39,7 +39,7 @@ public final class LeadHold implements InteractionProvider {
         boolean active, grounded, hasPalm;
         AbstractClientPlayer player;
         float effort, stopPull;
-        final LeadStance.State stance = new LeadStance.State();
+        final strm.touchnmotion.torso.BraceSteps.State stance = new strm.touchnmotion.torso.BraceSteps.State();
         int count;
         double distance;
         IKFrame frame;

@@ -77,6 +77,8 @@ class TrainAccessTest {
         Train train = new Train();
         LeverAngles levers = new LeverAngles();
         train.actors = List.of(new Actor("other", null), new Actor("target", levers));
+        assertEquals(6, levers.speed.magnitude());
+        assertEquals(-2, levers.steering.magnitude());
         assertArrayEquals(new float[]{3, -1, 0.5f}, api.angles(train, "target", 0.5f, Function.identity()));
         levers.equipAnimation = null;
         assertArrayEquals(new float[]{0, 0, 1}, api.angles(train, "target", 0.5f, Function.identity()));

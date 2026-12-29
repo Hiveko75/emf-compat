@@ -5,11 +5,13 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-public class ShadowPassTest {
-    public static final Matrix4f MODELVIEW = new Matrix4f().rotateX(0.7f);
+class ShadowPassTest {
+    public static class Shader {
+        public static final Matrix4f MODELVIEW = new Matrix4f().rotateX(0.7f);
 
-    public static boolean areShadowsCurrentlyBeingRendered() {
-        return true;
+        public static boolean areShadowsCurrentlyBeingRendered() {
+            return true;
+        }
     }
 
     public static class Broken {
@@ -22,11 +24,11 @@ public class ShadowPassTest {
     void modernAndLegacyShaderPackages() {
         for (String prefix : java.util.List.of("net.irisshaders.iris", "net.coderbot.iris")) {
             ShadowPass shaders = ShadowPass.resolve(name -> {
-                if (name.startsWith(prefix + ".shadows.")) return ShadowPassTest.class;
+                if (name.startsWith(prefix + ".shadows.")) return Shader.class;
                 throw new ClassNotFoundException();
             });
             assertTrue(shaders.isDrawing());
-            assertSame(MODELVIEW, shaders.matrix());
+            assertSame(Shader.MODELVIEW, shaders.matrix());
         }
     }
 
@@ -36,7 +38,7 @@ public class ShadowPassTest {
         assertFalse(missing.isDrawing());
         assertNull(missing.matrix());
         ShadowPass partial = ShadowPass.resolve(name -> {
-            if (name.endsWith("ShadowRenderingState")) return ShadowPassTest.class;
+            if (name.endsWith("ShadowRenderingState")) return Shader.class;
             throw new ClassNotFoundException();
         });
         assertTrue(partial.isDrawing());
@@ -45,9 +47,9 @@ public class ShadowPassTest {
 
     @Test
     void failedStateCheckLeavesIndependentMatrixAvailable() {
-        ShadowPass shaders = ShadowPass.resolve(name -> name.endsWith("ShadowRenderer") ? ShadowPassTest.class : Broken.class);
+        ShadowPass shaders = ShadowPass.resolve(name -> name.endsWith("ShadowRenderer") ? Shader.class : Broken.class);
         assertFalse(shaders.isDrawing());
         assertFalse(shaders.isDrawing());
-        assertSame(MODELVIEW, shaders.matrix());
+        assertSame(Shader.MODELVIEW, shaders.matrix());
     }
 }

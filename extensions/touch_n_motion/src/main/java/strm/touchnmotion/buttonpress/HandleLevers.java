@@ -14,11 +14,7 @@ import org.joml.Vector3f;
 import strm.touchnmotion.blockuse.ModBlock;
 import strm.touchnmotion.blockuse.ModFailures;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Function;
 
 /**
@@ -116,47 +112,12 @@ public final class HandleLevers {
         BlockState block = level.getBlockState(pos);
         Kind kind = kind(block);
         if (kind == null || !kind.createFacing) return null;
-        BlockEntity entity = level.getBlockEntity(pos);
-        if (entity == null) return null;
-        try {
-            Field state = field(entity.getClass(), "state");
-            return state == null ? null : state.getInt(entity);
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            return null;
-        }
+        return LeverAccess.signal(level.getBlockEntity(pos));
     }
 
     /** The eased signal the renderer draws the handle at this frame. */
     private static float drawnValue(BlockEntity entity) throws ReflectiveOperationException {
-        if (entity == null) return 0f;
-        Field eased = field(entity.getClass(), "clientState");
-        if (eased != null) {
-            Object lerped = eased.get(entity);
-            if (lerped != null) {
-                Method value = VALUE.computeIfAbsent(lerped.getClass(), c -> { try { return c.getMethod("getValue", float.class); } catch (NoSuchMethodException e) { return null; } });
-                if (value != null) return (Float) value.invoke(lerped, strm.touchnmotion.platform.Platform.partialTick(false));
-            }
-        }
-        Field state = field(entity.getClass(), "state");
-        return state == null ? 0f : state.getInt(entity);
-    }
-
-    private static final Map<Class<?>, Method> VALUE = new HashMap<>();
-    private static final Map<String, Field> FIELDS = new HashMap<>();
-
-    private static Field field(Class<?> type, String name) {
-        String key = type.getName() + "#" + name;
-        if (FIELDS.containsKey(key)) return FIELDS.get(key);
-        Field found = null;
-        for (Class<?> c = type; c != null && found == null; c = c.getSuperclass()) {
-            try {
-                found = c.getDeclaredField(name);
-                found.setAccessible(true);
-            } catch (NoSuchFieldException | RuntimeException ignored) {
-            }
-        }
-        FIELDS.put(key, found);
-        return found;
+        return LeverAccess.drawn(entity, strm.touchnmotion.platform.Platform.partialTick(false));
     }
 
     /** The block's "facing", whatever property of its own the mod made it. */
@@ -174,27 +135,14 @@ public final class HandleLevers {
     // ---- Lever drugster: our own player dragging one
 
     private static final class Drag {
-        static final Class<?> CLIENT = strm.touchnmotion.compat.ModBinding.optional(() ->
-                Class.forName("prime.analogleverdrag.client.LeverDragClient"));
-        static final Method ACTIVE = CLIENT == null ? null : strm.touchnmotion.compat.ModBinding.optional(() ->
-                CLIENT.getMethod("isActive"));
-        static final Field POSITION = CLIENT == null ? null : strm.touchnmotion.compat.ModBinding.optional(() -> {
-            Field position = CLIENT.getDeclaredField("activePos");
-            position.setAccessible(true);
-            return position;
-        });
+        static final LeverAccess.Drag API = strm.touchnmotion.compat.ModBinding.optional(() ->
+                new LeverAccess.Drag(Class.forName("prime.analogleverdrag.client.LeverDragClient")));
     }
 
-    /** The lever our own player drags with Lever drugster now, or {@code null}. */
+    /** The lever our own player drags with Lever drugster now, or null. */
     public static BlockPos dragged() {
-        if (Drag.ACTIVE == null || Drag.POSITION == null) return null;
-        try {
-            if (!(boolean) Drag.ACTIVE.invoke(null)) return null;
-            BlockPos pos = (BlockPos) Drag.POSITION.get(null);
-            var level = Minecraft.getInstance().level;
-            return pos != null && level != null && is(level.getBlockState(pos)) ? pos : null;
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
-            return null;
-        }
+        if (Drag.API == null || !(Drag.API.current() instanceof BlockPos pos)) return null;
+        var level = Minecraft.getInstance().level;
+        return level != null && is(level.getBlockState(pos)) ? pos : null;
     }
 }

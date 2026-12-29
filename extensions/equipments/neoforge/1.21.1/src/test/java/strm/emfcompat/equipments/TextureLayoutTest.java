@@ -7,6 +7,19 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TextureLayoutTest {
+    @Test
+    void modelMetadataRequiresTwoPositiveDimensionsAndSeparateOwnership() {
+        int[] source = {64, 32, 7};
+        assertNull(TextureLayout.modelSize(source, true));
+        assertNull(TextureLayout.modelSize(null, false));
+        assertNull(TextureLayout.modelSize(new int[]{64}, false));
+        assertNull(TextureLayout.modelSize(new int[]{0, 32}, false));
+        assertNull(TextureLayout.modelSize(new int[]{64, -1}, false));
+        int[] saved = TextureLayout.modelSize(source, false);
+        source[1] = 128;
+        assertArrayEquals(new int[]{64, 32, 7}, saved);
+    }
+
     private static byte[] header(int width, int height) {
         return ByteBuffer.allocate(24).putLong(0x89504e470d0a1a0aL)
                 .putInt(13).putInt(0x49484452).putInt(width).putInt(height).array();

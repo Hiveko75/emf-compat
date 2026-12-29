@@ -19,6 +19,12 @@ record TextureLayout(int width, int height) {
         return width > 0 && height > 0 ? Optional.of(new TextureLayout(width, height)) : Optional.empty();
     }
 
+    /** Preserve any extra JEM metadata, without retaining its mutable array. */
+    static int[] modelSize(int[] size, boolean ownTexture) {
+        if (ownTexture || size == null || size.length < 2 || size[0] <= 0 || size[1] <= 0) return null;
+        return size.clone();
+    }
+
     boolean matches(int[] layout) {
         return (long) width * layout[1] == (long) height * layout[0];
     }

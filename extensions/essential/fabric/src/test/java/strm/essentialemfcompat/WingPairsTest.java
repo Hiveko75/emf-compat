@@ -61,9 +61,10 @@ class WingPairsTest {
             corners.clear();
             parts.clear();
             for (int i = 0; i < passes; i++) root.draw(corners, parts, beat);
-            found = search.look(model, parts, corners.xyz, BOX, decide);
+            WingPairs.Tips result = search.look(model, parts, corners.xyz, BOX, decide);
+            if (result != null) found = new int[]{result.at(0), result.at(1), result.at(2), result.at(3)};
         }
-        return found == null ? null : found.clone();
+        return found;
     }
 
     private Vector3f at(int corner) {
@@ -187,6 +188,25 @@ class WingPairsTest {
         tips.look(model, c.xyz, c.count, BOX);
         assertEquals(1, tips.left());
         assertEquals(3, tips.right());
+    }
+
+    @Test
+    void changingCosmeticRestartsDetectionAndNeverBorrowsAnotherTrackersTips() {
+        Part root = new Part(new Part(left(.1f, 1.6f, -.4f), right(.1f, 1.6f, -.4f),
+                left(.5f, 1.2f, 1.1f), right(.5f, 1.2f, 1.1f)));
+        assertNotNull(draw(root, 0, true, 1));
+        WingPairs.Tips result = pairs.look(model, parts, corners.xyz, BOX, true);
+        assertNotNull(result);
+        assertSame(result, pairs.look(model, parts, corners.xyz, BOX, true));
+        assertNull(pairs.look(model, parts, corners.xyz, new Matrix4f().zero(), true));
+        Object replacement = new Object();
+        for (int i = 1; i < WingPairs.SURE; i++) {
+            assertNull(pairs.look(replacement, parts, corners.xyz, BOX, true));
+        }
+        assertNotNull(pairs.look(replacement, parts, corners.xyz, BOX, true));
+        WingPairs other = new WingPairs();
+        assertNotNull(draw(other, root, 0, true, 1));
+        assertNotSame(result, other.look(model, parts, corners.xyz, BOX, true));
     }
 
     @Test

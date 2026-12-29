@@ -23,8 +23,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 
 /**
  * ParCool 4 state handed to resource packs as EMF animation variables, so a pack can animate
@@ -120,7 +118,7 @@ public final class ParCoolPackVariables {
 
     @FunctionalInterface
     private interface Value {
-        float of(AbstractClientPlayer player) throws Exception;
+        float of(AbstractClientPlayer player) throws ReflectiveOperationException;
     }
 
     public static void register() {
@@ -285,13 +283,7 @@ public final class ParCoolPackVariables {
     private static float hangFactor(AbstractClientPlayer player, String getter) throws ReflectiveOperationException {
         Object hang = action(player, "HANG_ON");
         if (!doing(hang)) return 0f;
-        String key = "HangOn#" + getter;
-        Method method = METHODS.get(key);
-        if (method == null) {
-            method = hang.getClass().getMethod(getter);
-            METHODS.put(key, method);
-        }
-        return (Float) method.invoke(hang);
+        return (Float) ActionAccess.read(hang, getter);
     }
 
     /**
@@ -382,13 +374,7 @@ public final class ParCoolPackVariables {
         BlockPos pos = (BlockPos) field(bar, "hangingPos");
         Object axis = property(bar, "propertyHangingBarAxis");
         if (pos == null || axis == null) return ParCoolHandIK.BarArms.NONE;
-        Method positive = METHODS.get("BarAxis#getPositiveVec");
-        if (positive == null) {
-            positive = axis.getClass().getMethod("getPositiveVec");
-            positive.setAccessible(true);
-            METHODS.put("BarAxis#getPositiveVec", positive);
-        }
-        return ParCoolHandIK.barArms(player, pos, (Vec3) positive.invoke(axis));
+        return ParCoolHandIK.barArms(player, pos, (Vec3) ActionAccess.read(axis, "getPositiveVec"));
     }
 
     private static ParCoolHandIK.Legs legs(AbstractClientPlayer player) throws ReflectiveOperationException {
@@ -450,71 +436,36 @@ public final class ParCoolPackVariables {
     // ParCool's actions, by reflection: ParCool 3 and 4 both ship a Parkourability and this module
     // compiles against both, so the compiler cannot be told which one to link. Lookups are cached.
 
-    private static final Map<String, Method> METHODS = new HashMap<>();
-    private static final Map<String, Field> FIELDS = new HashMap<>();
-    private static Method parkourabilityOf;
-    private static Method actionOf;
+    private static final ActionAccess.Lazy<ActionAccess.Registry> REGISTRY = new ActionAccess.Lazy<>(() ->
+            new ActionAccess.Registry(Class.forName("com.alrex.parcool.common.Parkourability"), Player.class,
+                    Class.forName("com.alrex.parcool.api.action.ActionEntry"), ParCoolActions.class));
+    private static final ActionAccess.Lazy<Class<?>> CONTINUABLE = new ActionAccess.Lazy<>(() ->
+            Class.forName("com.alrex.parcool.api.action.ContinuableAction"));
 
     private static Object action(AbstractClientPlayer player, String entry) throws ReflectiveOperationException {
-        if (parkourabilityOf == null) {
-            Class<?> parkourability = Class.forName("com.alrex.parcool.common.Parkourability");
-            parkourabilityOf = parkourability.getMethod("get", Player.class);
-            actionOf = parkourability.getMethod("get", Class.forName("com.alrex.parcool.api.action.ActionEntry"));
-        }
-        Object parkourability = parkourabilityOf.invoke(null, player);
-        if (parkourability == null) throw new IllegalStateException("no parkourability");
-        return actionOf.invoke(parkourability, ParCoolActions.class.getField(entry).get(null));
+        return REGISTRY.get().action(player, entry);
     }
 
     private static Object invoke(Object target, String name, float argument) throws ReflectiveOperationException {
-        Method method = METHODS.get(target.getClass().getName() + "#" + name);
-        if (method == null) {
-            method = target.getClass().getMethod(name, float.class);
-            METHODS.put(target.getClass().getName() + "#" + name, method);
-        }
-        return method.invoke(target, argument);
+        return ActionAccess.interpolate(target, name, argument);
     }
 
     private static boolean doing(Object action) throws ReflectiveOperationException {
-        Method method = METHODS.get("isDoing");
-        if (method == null) {
-            method = Class.forName("com.alrex.parcool.api.action.ContinuableAction").getMethod("isDoing");
-            METHODS.put("isDoing", method);
-        }
-        return (Boolean) method.invoke(action);
+        return (Boolean) ActionAccess.readAs(CONTINUABLE.get(), action, "isDoing");
     }
 
     private static int doingTick(Object action) throws ReflectiveOperationException {
-        Method method = METHODS.get("getDoingTick");
-        if (method == null) {
-            method = Class.forName("com.alrex.parcool.api.action.ContinuableAction").getMethod("getDoingTick");
-            METHODS.put("getDoingTick", method);
-        }
-        return (Integer) method.invoke(action);
+        return (Integer) ActionAccess.readAs(CONTINUABLE.get(), action, "getDoingTick");
     }
 
     private static Object field(Object target, String name) throws ReflectiveOperationException {
-        String key = target.getClass().getName() + "#" + name;
-        Field field = FIELDS.get(key);
-        if (field == null) {
-            field = target.getClass().getDeclaredField(name);
-            field.setAccessible(true);
-            FIELDS.put(key, field);
-        }
-        return field.get(target);
+        return ActionAccess.field(target, name);
     }
 
     /** The value of one of an action's synchronized properties. */
     @Nullable
     private static Object property(Object action, String name) throws ReflectiveOperationException {
-        Object property = field(action, name);
-        if (property == null) return null;
-        Method get = METHODS.get("SynchronizedProperty#get");
-        if (get == null) {
-            get = property.getClass().getMethod("get");
-            METHODS.put("SynchronizedProperty#get", get);
-        }
-        return get.invoke(property);
+        return ActionAccess.property(action, name);
     }
 
     /** Whether one of ParCool's animations is running on this player, by its id. */

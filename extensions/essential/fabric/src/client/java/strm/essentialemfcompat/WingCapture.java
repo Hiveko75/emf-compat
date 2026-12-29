@@ -148,13 +148,13 @@ public final class WingCapture {
         left = position(tips.left());
         right = position(tips.right());
         if (!EssentialEMFCompatClient.fourTrails()) return;
-        int[] four = PAIRS.computeIfAbsent(modelInstance, instance -> new WingPairs())
+        WingPairs.Tips four = PAIRS.computeIfAbsent(modelInstance, instance -> new WingPairs())
                 .look(EssentialWings.modelOf(modelInstance), PARTS, CORNERS.xyz, PLAYER_BOX, unfolded());
         if (four == null) return;
-        left = position(four[0]);
-        right = position(four[1]);
-        lowerLeft = position(four[2]);
-        lowerRight = position(four[3]);
+        left = position(four.at(0));
+        right = position(four.at(1));
+        lowerLeft = position(four.at(2));
+        lowerRight = position(four.at(3));
     }
 
     private static Vec3 position(int corner) {

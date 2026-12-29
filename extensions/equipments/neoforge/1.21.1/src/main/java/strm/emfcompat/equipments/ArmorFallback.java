@@ -56,8 +56,7 @@ public final class ArmorFallback {
 
     /** Called as EMF puts a jem on a root. A jem with a texture of its own ignores the armour's. */
     public static void recordJem(EMFModelPartRoot root, int variant, int[] textureSize, boolean ownTexture) {
-        int[] size = !ownTexture && textureSize != null && textureSize.length >= 2
-                && textureSize[0] > 0 && textureSize[1] > 0 ? textureSize.clone() : null;
+        int[] size = TextureLayout.modelSize(textureSize, ownTexture);
         JEM_SIZES.computeIfAbsent(root, r -> new HashMap<>()).put(variant, size);
         FALLBACKS.remove(root);
     }

@@ -11,8 +11,8 @@ class BoardPictureTest {
         private Object data = new Object();
         private final byte[][] pixels = new byte[16][16];
         private int reads;
-        private boolean replace;
-        private boolean fail;
+        private boolean replace = false;
+        private boolean fail = false;
 
         public Byte getPixel(int x, int y) {
             reads++;

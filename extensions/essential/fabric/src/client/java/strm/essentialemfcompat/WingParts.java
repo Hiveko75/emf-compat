@@ -11,7 +11,7 @@ final class WingParts {
 
     Object[] bones = new Object[32];
     int[] start = new int[32];
-    int[] end = new int[32];
+    int[] limit = new int[32];
     /** The bone it hangs on, or -1. */
     int[] parent = new int[32];
     int count;
@@ -32,19 +32,19 @@ final class WingParts {
         if (count == bones.length) {
             bones = Arrays.copyOf(bones, count * 2);
             start = Arrays.copyOf(start, count * 2);
-            end = Arrays.copyOf(end, count * 2);
+            limit = Arrays.copyOf(limit, count * 2);
             parent = Arrays.copyOf(parent, count * 2);
         }
         bones[count] = bone;
         start[count] = corner;
-        end[count] = corner;
+        limit[count] = corner;
         parent[count] = open;
         open = count++;
     }
 
     void end(Object bone, int corner) {
         if (again || open == NONE || bones[open] != bone) return;
-        end[open] = corner;
+        limit[open] = corner;
         open = parent[open];
     }
 

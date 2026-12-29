@@ -3,6 +3,8 @@ package strm.emfcompat.core;
 import org.joml.Matrix4f;
 import strm.emfcompat.core.CrouchNormalizer.Mode;
 
+import java.util.ArrayDeque;
+
 /**
  * Pairs the two rotation hooks even when a mod renders another entity in between.
  * The renderer owns the pose matrix for the duration of this part of the render.
@@ -18,9 +20,10 @@ public final class CrouchCapture {
     }
 
     // Bound storage even if a third-party injection repeatedly cancels the second hook.
-    private final Frame[] frames = new Frame[32];
+    private static final int CAPACITY = 32;
+    private final ArrayDeque<Frame> pending = new ArrayDeque<>();
+    private final ArrayDeque<Frame> free = new ArrayDeque<>();
     private final Matrix4f delta = new Matrix4f();
-    private int depth;
 
     private CrouchCapture() {
     }
@@ -34,32 +37,30 @@ public final class CrouchCapture {
     }
 
     private void push(Matrix4f pose, Mode mode) {
-        if (depth == 0 && mode == Mode.NONE) return;
-        if (depth == frames.length) {
-            // Drop the oldest capture. A missing correction is safer than applying the wrong one.
-            Frame oldest = frames[0];
-            System.arraycopy(frames, 1, frames, 0, depth - 1);
-            frames[--depth] = oldest;
-        }
-        Frame frame = frames[depth];
-        if (frame == null) {
-            frame = new Frame();
-            frames[depth] = frame;
-        }
-        depth++;
+        if (pending.isEmpty() && mode == Mode.NONE) return;
+        Frame frame = pending.size() == CAPACITY ? pending.removeFirst() : free.pollLast();
+        if (frame == null) frame = new Frame();
         frame.target = pose;
         frame.mode = mode;
         if (mode != Mode.NONE) frame.before.set(pose);
+        pending.addLast(frame);
     }
 
     private void restore(Matrix4f pose) {
         // If a nested render was cancelled, unwind it when its caller resumes.
-        int index = depth - 1;
-        while (index >= 0 && frames[index].target != pose) index--;
-        if (index < 0) return;
-        while (depth > index) frames[--depth].target = null;
-        Frame frame = frames[index];
+        Frame frame = pending.peekLast();
+        if (frame == null) return;
+        boolean interrupted = frame.target != pose;
+        if (interrupted) {
+            if (pending.stream().noneMatch(entry -> entry.target == pose)) return;
+            while (pending.getLast().target != pose) pending.removeLast();
+            frame = pending.getLast();
+        }
+        pending.removeLast();
+        frame.target = null;
         correct(frame.before, pose, frame.mode);
+        if (interrupted && pending.isEmpty()) LOCAL.remove();
+        else free.addLast(frame);
     }
 
     static void normalise(Matrix4f before, Matrix4f pose, Mode mode) {

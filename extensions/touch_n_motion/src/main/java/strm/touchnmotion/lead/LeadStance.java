@@ -14,10 +14,7 @@ import java.util.function.Function;
 final class LeadStance {
     private static final Logger LOGGER = LoggerFactory.getLogger("EMFCompatLead");
 
-    static final class State extends BraceSteps.State {
-    }
-
-    static void apply(State s, AbstractClientPlayer player, IKFrame frame, Function<String, ModelPart> parts,
+    static void apply(BraceSteps.State s, AbstractClientPlayer player, IKFrame frame, Function<String, ModelPart> parts,
                       Vector3f direction, float effort) {
         BraceSteps.apply(s, player, frame, parts, LeadPose.foot(true, direction, effort),
                 LeadPose.foot(false, direction, effort), effort, effort * (float) Math.toRadians(5), LOGGER, "LeadStance");

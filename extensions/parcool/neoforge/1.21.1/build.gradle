@@ -69,7 +69,11 @@ configurations {
     parcool4
 }
 
+tasks.named('test') { useJUnitPlatform() }
+
 dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     implementation project(':core-neoforge-1.21.1')
 
     parcool3 'maven.modrinth:parcool:ZgAHzqRi' // ParCool 1.21.1-3.4.3.3-NF

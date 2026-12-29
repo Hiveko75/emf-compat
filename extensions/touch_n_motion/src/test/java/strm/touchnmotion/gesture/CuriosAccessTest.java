@@ -28,7 +28,7 @@ class CuriosAccessTest {
 
     @Test
     void initialSynchronizationAndRemovingItemsDoNotQueueGestures() throws Exception {
-        var api = new CuriosAccess(getClass(), getClass(), getClass(), Items.class, Items.class);
+        var api = new CuriosAccess(getClass(), getClass(), getClass(), Items.class);
         worn = Map.of("neck", new Items("stone", "-"));
         assertEquals(0, api.changes(null, previous, places, true, Object::toString));
         assertTrue(previous.isEmpty());
@@ -41,9 +41,26 @@ class CuriosAccessTest {
         assertEquals(0, api.changes(this, previous, places, true, Object::toString));
     }
 
+    record Deferred(CuriosAccessTest player) {
+        public Optional<CuriosAccessTest> resolve() { return Optional.ofNullable(player); }
+    }
+
+    static class ForgeApi {
+        public static Deferred getCuriosInventory(CuriosAccessTest player) { return new Deferred(player); }
+    }
+
+    @Test
+    void resolvesForgeInventoryOnEveryObservation() throws Exception {
+        var api = new CuriosAccess(getClass(), ForgeApi.class, getClass(), Items.class);
+        assertEquals(0, api.changes(null, previous, places, true, Object::toString));
+        worn = Map.of("belt", new Items("rope"));
+        assertEquals(64, api.changes(this, previous, places, true, Object::toString));
+        assertEquals(0, api.changes(this, previous, places, true, Object::toString));
+    }
+
     @Test
     void partialApiIsRejectedAtLookup() {
         assertThrows(NoSuchMethodException.class, () ->
-                new CuriosAccess(getClass(), getClass(), getClass(), Items.class, Object.class));
+                new CuriosAccess(getClass(), getClass(), getClass(), Object.class));
     }
 }

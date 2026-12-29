@@ -1,6 +1,5 @@
 package strm.emfcompat.equipments.compat;
 
-import java.lang.reflect.Field;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.model.geom.ModelPart;
@@ -21,27 +20,15 @@ public final class NoMansLandWear {
     private static final Logger LOGGER = LoggerFactory.getLogger("EMF Compat: Equipments");
     private static final String SHELL_MODEL = "com.farcr.nomansland.client.model.tortoise.TortoiseShellModel";
 
-    private static Field shellField;
-    private static boolean shellFieldFailed;
+    private static final ShellPart<ModelPart> SHELL = new ShellPart<>(ModelPart.class, error ->
+            LOGGER.warn("[Equipments] No Man's Land tortoise shell not recognised, left as it is: {}", error.toString()));
 
     private NoMansLandWear() {
     }
 
     public static Model attach(Model model, HumanoidModel<?> wearer) {
         if (!SHELL_MODEL.equals(model.getClass().getName()) || !EquipmentsEMFCompat.nmlShellEnabled()) return model;
-        ModelPart shell = shellOf(model);
+        ModelPart shell = SHELL.read(model);
         return shell == null ? model : new PartAttachedModel(model, wearer.body, shell::resetPose);
-    }
-
-    private static ModelPart shellOf(Model model) {
-        if (shellFieldFailed) return null;
-        try {
-            if (shellField == null) shellField = model.getClass().getField("tortoiseShell");
-            return (ModelPart) shellField.get(model);
-        } catch (ReflectiveOperationException | ClassCastException e) {
-            shellFieldFailed = true;
-            LOGGER.warn("[Equipments] No Man's Land tortoise shell not recognised, left as it is: {}", e.toString());
-            return null;
-        }
     }
 }

@@ -9,11 +9,12 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SimControlsTest {
+    private static Object throttle;
+    // The real API exposes a replaceable public field. Exercise a live manager swap.
     public static Object STEERING_WHEEL_MANAGER;
-    public static Object throttle;
     private static WeakReference<String> TYPEWRITER;
     private static final int presetKeys = 7;
-    private static String mode;
+    private static String mode = "IDLE";
 
     public static boolean isActive(Object handler) { return handler instanceof Lever; }
     public static String getMode() { return mode; }
@@ -35,12 +36,13 @@ class SimControlsTest {
         STEERING_WHEEL_MANAGER = null;
         throttle = null;
         TYPEWRITER = null;
-        mode = null;
+        mode = "IDLE";
     }
 
     @Test
     void changingThrottleImplementationWhilePlaying() throws Exception {
-        var field = getClass().getField("throttle");
+        var field = getClass().getDeclaredField("throttle");
+        assertTrue(field.trySetAccessible());
         assertNull(SimControls.throttle(null));
         assertNull(SimControls.throttle(field));
         throttle = new Object();
@@ -81,7 +83,7 @@ class SimControlsTest {
         TYPEWRITER = null;
         assertNull(typing.current());
         assertEquals(List.of(1, 3), typing.pressed());
-        assertEquals(7, typing.preset());
+        assertEquals(presetKeys, typing.preset());
     }
 
     static class KeysOnly {

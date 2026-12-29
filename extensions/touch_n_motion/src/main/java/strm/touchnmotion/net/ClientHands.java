@@ -20,7 +20,6 @@ import strm.touchnmotion.gesture.HandTo;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.List;
 import net.minecraft.world.item.ItemStack;
 import strm.touchnmotion.DebugLog;
 
@@ -39,8 +38,8 @@ public final class ClientHands {
     private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("EMFCompatHands");
     private static final Map<Integer, Heard> HEARD = new HashMap<>();
     private static HandsState sent = HandsState.NOTHING;
-    private static int sentAgo, actions;
-    private static List<ItemStack> slots = List.of();
+    private static int sentAgo;
+    private static final MenuChanges<ItemStack> MENU = new MenuChanges<>();
     private static final strm.touchnmotion.blockuse.MenuWork MENU_WORK = new strm.touchnmotion.blockuse.MenuWork();
     private static final java.util.ArrayDeque<HandsWork> WORK = new java.util.ArrayDeque<>();
     private static final MenuOrigin<BlockPos> MENU_ORIGIN = new MenuOrigin<>();
@@ -78,7 +77,7 @@ public final class ClientHands {
         if (mc.level == null) MENU_ORIGIN.reset();
         else if (MENU_ORIGIN.watch(id, mc.level.getGameTime())) {
             MENU_WORK.clear();
-            slots = List.of();
+            MENU.close();
         }
     }
 
@@ -164,16 +163,9 @@ public final class ClientHands {
         // A container opened in the world; the player's own inventory is not one.
         if (ownMenu() && strm.touchnmotion.platform.Platform.screen() instanceof AbstractContainerScreen<?> screen) {
             menu = 1;
-            var current = screen.getMenu().slots;
-            boolean changed = current.size() != slots.size();
-            for (int i = 0; i < current.size() && !changed; i++)
-                changed = !ItemStack.matches(slots.get(i), current.get(i).getItem());
-            if (changed) {
-                if (!slots.isEmpty()) actions = actions + 1 & 0x7FFF;
-                slots = current.stream().map(slot -> slot.getItem().copy()).toList();
-            }
+            MENU.sample(screen.getMenu().slots, slot -> slot.getItem(), ItemStack::matches, ItemStack::copy);
         } else {
-            slots = List.of();
+            MENU.close();
         }
         // A train driven: which contraption and which of its controls only the driver's own game knows.
         int drive = -1;
@@ -190,7 +182,7 @@ public final class ClientHands {
         HandsDetails details = new HandsDetails(strm.touchnmotion.blockuse.aeronautics.CockpitControls.ownWheel(player),
                 typing == null ? 0 : Typewriter.pressedKeys(), breaking,
                 strm.touchnmotion.lead.LeadHold.heldHand(player), strm.touchnmotion.ride.CannonAim.ownAiming(player));
-        return new HandsState(0, flags, block, face, x, y, z, entity, throttle, typing, key, menu, actions, drive, drivePos, menu == 0 ? null : MENU_ORIGIN.current(), details);
+        return new HandsState(0, flags, block, face, x, y, z, entity, throttle, typing, key, menu, MENU.sequence(), drive, drivePos, menu == 0 ? null : MENU_ORIGIN.current(), details);
     }
 
     /** Our own game accepted a click a gesture answers: others are told, so they need not guess. */
@@ -255,9 +247,9 @@ public final class ClientHands {
     public static void forgetAll() {
         HEARD.clear();
         sent = HandsState.NOTHING;
-        sentAgo = actions = 0;
+        sentAgo = 0;
         MENU_ORIGIN.reset();
-        slots = List.of();
+        MENU.reset();
         MENU_WORK.clear();
         WORK.clear();
         strm.touchnmotion.blockuse.aeronautics.CockpitControls.forgetOwnWheel();

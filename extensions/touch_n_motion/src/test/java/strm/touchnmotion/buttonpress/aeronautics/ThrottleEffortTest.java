@@ -3,6 +3,17 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 import strm.touchnmotion.buttonpress.*;
 class ThrottleEffortTest {
+    @Test void missingSignalsAndIdleFramesNeverCreateTravel() {
+        var effort = new ThrottleEffort();
+        effort.advance(null, true, true, -.5, false);
+        effort.advance(12, false, false, .5, false);
+        effort.advance(null, true, true, .1, false);
+        effort.advance(12, true, true, .1, false);
+        assertEquals(0, effort.direction);
+        assertEquals(0f, effort.load);
+        assertEquals(0f, effort.regrip);
+    }
+
     @Test void idleAndFreshSignalDoNotInventResistance() {
         ThrottleEffort m = new ThrottleEffort();
         for (int i = 0; i < 200; i++) m.advance(15, true, false, .02, i == 0);
