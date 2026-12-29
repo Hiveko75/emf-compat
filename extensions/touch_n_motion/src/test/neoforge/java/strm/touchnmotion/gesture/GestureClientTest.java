@@ -19,7 +19,11 @@ import static org.mockito.Mockito.*;
 class GestureClientTest extends ClientFixture {
     private static final class Timed extends Gesture {
         private boolean sustain = true;
-        private boolean poise;
+        private final boolean poise;
+
+        private Timed(boolean poise) {
+            this.poise = poise;
+        }
 
         @Override public String id() { return "timed"; }
         @Override public boolean isEnabled() { return true; }
@@ -36,7 +40,7 @@ class GestureClientTest extends ClientFixture {
 
     @Test
     void waitsForReadinessThenHoldsAndReleasesWithoutSwingingTwice() {
-        var gesture = new Timed();
+        var gesture = new Timed(false);
         var context = mock(InteractionContext.class);
         when(context.player()).thenReturn(player);
         when(context.dt()).thenReturn(.2);
@@ -74,7 +78,7 @@ class GestureClientTest extends ClientFixture {
 
     @Test
     void staleGesturesExpireAndBodyOnlyPosesLeaveHandsFree() {
-        var gesture = new Timed();
+        var gesture = new Timed(false);
         var context = mock(InteractionContext.class);
         when(context.player()).thenReturn(player);
         var play = gesture.trigger(player, 2, Vec3.ZERO);
@@ -95,8 +99,7 @@ class GestureClientTest extends ClientFixture {
 
     @Test
     void remoteSwingIsDetectedOnceAndAgainWhenTheSwingTimeRestarts() {
-        var gesture = new Timed();
-        gesture.poise = true;
+        var gesture = new Timed(true);
         client.player = null;
         var play = gesture.play(player);
         var context = mock(InteractionContext.class);
