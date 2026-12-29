@@ -117,42 +117,51 @@ public final class ParCoolPackVariables {
     }
 
     @FunctionalInterface
-    private interface Value {
+    interface Value {
         float of(AbstractClientPlayer player) throws ReflectiveOperationException;
     }
 
-    public static void register() {
-        registerMovement();
-        registerVault();
-        registerHanging();
-        registerBar();
-        registerLimbTargets();
+    @FunctionalInterface
+    interface Registry {
+        void add(String name, String move, String explanation, Value value);
     }
 
-    private static void registerMovement() {
-        register("parcool_fast_run", "fast_run", "1 while ParCool's fast run is playing",
+    public static void register() {
+        registerAll(ParCoolPackVariables::register);
+    }
+
+    static void registerAll(Registry registry) {
+        registerMovement(registry);
+        registerVault(registry);
+        registerHanging(registry);
+        registerBar(registry);
+        registerLimbTargets(registry);
+    }
+
+    private static void registerMovement(Registry registry) {
+        registry.add("parcool_fast_run", "fast_run", "1 while ParCool's fast run is playing",
                 player -> isRunning(player, "parcool:fast_run") ? 1f : 0f);
-        register("parcool_crawl", "crawl", "1 while ParCool's crawl is playing; reading it hands the crawl to the pack's own",
+        registry.add("parcool_crawl", "crawl", "1 while ParCool's crawl is playing; reading it hands the crawl to the pack's own",
                 player -> isRunning(player, "parcool:crawl") ? 1f : 0f);
-        register("parcool_fast_swim", "fast_swim", "1 while ParCool's fast swim is playing; reading it hands the swim to the pack's own",
+        registry.add("parcool_fast_swim", "fast_swim", "1 while ParCool's fast swim is playing; reading it hands the swim to the pack's own",
                 player -> isRunning(player, "parcool:fast_swim") ? 1f : 0f);
-        register("parcool_pole_climb", "pole", "1 while climbing a pole or chain; reading it hands the climb to the pack (FA+Player's ladder climb)",
+        registry.add("parcool_pole_climb", "pole", "1 while climbing a pole or chain; reading it hands the climb to the pack (FA+Player's ladder climb)",
                 player -> doing(action(player, "POLE_CLIMB")) ? 1f : 0f);
-        register("parcool_charge", "charge", "How far a ParCool charge jump is charged, 0 to 1",
+        registry.add("parcool_charge", "charge", "How far a ParCool charge jump is charged, 0 to 1",
                 player -> (Float) invoke(action(player, "CHARGE_JUMP"), "getChargeProgress", partialTick()));
-        register("parcool_charge_jump", "charge", "1 while the jump out of a ParCool charge is playing",
+        registry.add("parcool_charge_jump", "charge", "1 while the jump out of a ParCool charge is playing",
                 player -> isRunning(player, "parcool:charge_jump") ? 1f : 0f);
     }
 
-    private static void registerVault() {
-        register("parcool_vault", "vault", "Progress through a ParCool vault, 0 to 1",
+    private static void registerVault(Registry registry) {
+        registry.add("parcool_vault", "vault", "Progress through a ParCool vault, 0 to 1",
                 player -> {
                     Object vault = action(player, "VAULT");
                     Byte duration = (Byte) property(vault, "propertyDuration");
                     return doing(vault) && duration != null && duration > 0
                             ? Math.min(1f, (doingTick(vault) + partialTick()) / duration) : 0f;
                 });
-        register("parcool_vault_side", "vault", "-1 vaulting to the left, 1 to the right, 0 straight over",
+        registry.add("parcool_vault_side", "vault", "-1 vaulting to the left, 1 to the right, 0 straight over",
                 player -> {
                     Object type = property(action(player, "VAULT"), "propertyVaultType");
                     String name = type == null ? "FORWARD" : ((Enum<?>) type).name();
@@ -160,107 +169,107 @@ public final class ParCoolPackVariables {
                 });
     }
 
-    private static void registerHanging() {
-        register("parcool_hang", "hang", "1 while hanging from a ledge",
+    private static void registerHanging(Registry registry) {
+        registry.add("parcool_hang", "hang", "1 while hanging from a ledge",
                 player -> doing(action(player, "HANG_ON")) ? 1f : 0f);
-        register("parcool_hang_wall", "hang", "1 while hanging with the feet against the wall",
+        registry.add("parcool_hang_wall", "hang", "1 while hanging with the feet against the wall",
                 player -> {
                     Object hang = action(player, "HANG_ON");
                     return doing(hang) && Boolean.TRUE.equals(property(hang, "propertyFullWall")) ? 1f : 0f;
                 });
-        register("parcool_hang_left_to_wall", "hang", "How far a hanging player has turned the left side to the wall, 0 to 1; ParCool then holds on with the right hand",
+        registry.add("parcool_hang_left_to_wall", "hang", "How far a hanging player has turned the left side to the wall, 0 to 1; ParCool then holds on with the right hand",
                 player -> hangFactor(player, "getBlendFactorLeftToWall"));
-        register("parcool_hang_right_to_wall", "hang", "How far a hanging player has turned the right side to the wall, 0 to 1; ParCool then holds on with the left hand",
+        registry.add("parcool_hang_right_to_wall", "hang", "How far a hanging player has turned the right side to the wall, 0 to 1; ParCool then holds on with the left hand",
                 player -> hangFactor(player, "getBlendFactorRightToWall"));
-        register("parcool_hang_back_to_wall", "hang", "How far a hanging player has turned the back to the wall, 0 to 1",
+        registry.add("parcool_hang_back_to_wall", "hang", "How far a hanging player has turned the back to the wall, 0 to 1",
                 player -> hangFactor(player, "getBlendFactorBackToWall"));
-        register("parcool_torso_yaw", "hang", "Degrees ParCool turns the torso about the vertical (hanging it faces the wall); a head that should look where the player looks turns back by it",
+        registry.add("parcool_torso_yaw", "hang", "Degrees ParCool turns the torso about the vertical (hanging it faces the wall); a head that should look where the player looks turns back by it",
                 ParCoolHandIK::torsoYaw);
-        register("parcool_head_yaw", "hang", "Head y rotation, degrees, that looks where the player looks from the torso as ParCool poses it, within a neck's turn",
+        registry.add("parcool_head_yaw", "hang", "Head y rotation, degrees, that looks where the player looks from the torso as ParCool poses it, within a neck's turn",
                 player -> ParCoolHandIK.headAngles(player, partialTick())[0]);
-        register("parcool_head_pitch", "hang", "Head x rotation, degrees (down positive), that looks where the player looks from the torso as ParCool poses it",
+        registry.add("parcool_head_pitch", "hang", "Head x rotation, degrees (down positive), that looks where the player looks from the torso as ParCool poses it",
                 player -> ParCoolHandIK.headAngles(player, partialTick())[1]);
-        register("parcool_rarm_grip", "hang", "1 while the right hand holds the ledge, 0 while it hangs free (looking away along the wall); eased",
+        registry.add("parcool_rarm_grip", "hang", "1 while the right hand holds the ledge, 0 while it hangs free (looking away along the wall); eased",
                 player -> holds(player).right().grip());
-        register("parcool_larm_grip", "hang", "1 while the left hand holds the ledge, 0 while it hangs free (looking away along the wall); eased",
+        registry.add("parcool_larm_grip", "hang", "1 while the left hand holds the ledge, 0 while it hangs free (looking away along the wall); eased",
                 player -> holds(player).left().grip());
-        register("parcool_rarm_hang_rx", "hang", "Right arm x rotation while hanging, radians: on the ledge, hanging free or in between",
+        registry.add("parcool_rarm_hang_rx", "hang", "Right arm x rotation while hanging, radians: on the ledge, hanging free or in between",
                 player -> holds(player).right().x());
-        register("parcool_rarm_hang_ry", "hang", "Right arm y rotation while hanging, radians; continuous, it does not wrap",
+        registry.add("parcool_rarm_hang_ry", "hang", "Right arm y rotation while hanging, radians; continuous, it does not wrap",
                 player -> holds(player).right().y());
-        register("parcool_rarm_hang_lift", "hang", "Pixels to raise the right shoulder while hanging",
+        registry.add("parcool_rarm_hang_lift", "hang", "Pixels to raise the right shoulder while hanging",
                 player -> holds(player).right().lift());
-        register("parcool_larm_hang_rx", "hang", "Left arm x rotation while hanging, radians: on the ledge, hanging free or in between",
+        registry.add("parcool_larm_hang_rx", "hang", "Left arm x rotation while hanging, radians: on the ledge, hanging free or in between",
                 player -> holds(player).left().x());
-        register("parcool_larm_hang_ry", "hang", "Left arm y rotation while hanging, radians; continuous, it does not wrap",
+        registry.add("parcool_larm_hang_ry", "hang", "Left arm y rotation while hanging, radians; continuous, it does not wrap",
                 player -> holds(player).left().y());
-        register("parcool_larm_hang_lift", "hang", "Pixels to raise the left shoulder while hanging",
+        registry.add("parcool_larm_hang_lift", "hang", "Pixels to raise the left shoulder while hanging",
                 player -> holds(player).left().lift());
-        register("parcool_hang_catch", "hang", "Body offset while catching a ledge or climbing up from it, pixels, down positive; the ik arm angles already allow for it",
+        registry.add("parcool_hang_catch", "hang", "Body offset while catching a ledge or climbing up from it, pixels, down positive; the ik arm angles already allow for it",
                 player -> hands(player).catchOffset());
-        register("parcool_rarm_reach", "hang", "Shuffling along a ledge: 0 while the right hand holds, rising to 1 mid-reach to its next grip",
+        registry.add("parcool_rarm_reach", "hang", "Shuffling along a ledge: 0 while the right hand holds, rising to 1 mid-reach to its next grip",
                 player -> doing(action(player, "HANG_ON")) ? ParCoolHandIK.stepPhase(player.getUUID(), true) : 0f);
-        register("parcool_larm_reach", "hang", "Shuffling along a ledge: 0 while the left hand holds, rising to 1 mid-reach to its next grip",
+        registry.add("parcool_larm_reach", "hang", "Shuffling along a ledge: 0 while the left hand holds, rising to 1 mid-reach to its next grip",
                 player -> doing(action(player, "HANG_ON")) ? ParCoolHandIK.stepPhase(player.getUUID(), false) : 0f);
     }
 
-    private static void registerBar() {
-        register("parcool_bar", "bar", "1 while hanging under a bar (ParCool's hang down); ParCool still swings and turns the body",
+    private static void registerBar(Registry registry) {
+        registry.add("parcool_bar", "bar", "1 while hanging under a bar (ParCool's hang down); ParCool still swings and turns the body",
                 player -> doing(action(player, "HANG_DOWN")) ? 1f : 0f);
-        register("parcool_bar_swing", "bar", "How far the body has swung under the bar, radians; ParCool turns the body by it",
+        registry.add("parcool_bar_swing", "bar", "How far the body has swung under the bar, radians; ParCool turns the body by it",
                 player -> barFloat(player, "getRotationAngle"));
-        register("parcool_bar_swing_speed", "bar", "How fast the body swings under the bar, radians per tick",
+        registry.add("parcool_bar_swing_speed", "bar", "How fast the body swings under the bar, radians per tick",
                 player -> barFloat(player, "getAngularSpeed"));
-        register("parcool_bar_across", "bar", "1 facing across the bar (the body can swing), 0 facing along it",
+        registry.add("parcool_bar_across", "bar", "1 facing across the bar (the body can swing), 0 facing along it",
                 player -> barFloat(player, "getBlendFactorOrthogonalToBar"));
-        register("parcool_bar_ik", "bar", "1 while the hands are on the bar, else 0", player -> bar(player).valid() ? 1f : 0f);
-        register("parcool_rarm_bar_rx", "bar", "Right arm x rotation that puts the hand on the bar, radians", player -> bar(player).rightX());
-        register("parcool_rarm_bar_ry", "bar", "Right arm y rotation that puts the hand on the bar, radians", player -> bar(player).rightY());
-        register("parcool_bar_raise", "bar", "Pixels to raise the body under the bar so the hands reach it", player -> bar(player).raise());
-        register("parcool_rarm_bar_rz", "bar", "Right arm z rotation on the bar, radians; along the bar the arms swing by x and lean by z, with no y", player -> bar(player).rightZ());
-        register("parcool_larm_bar_rz", "bar", "Left arm z rotation on the bar, radians", player -> bar(player).leftZ());
-        register("parcool_rarm_bar_lift", "bar", "Pixels to raise the right shoulder for the hand to reach the bar", player -> bar(player).rightLift());
-        register("parcool_larm_bar_rx", "bar", "Left arm x rotation that puts the hand on the bar, radians", player -> bar(player).leftX());
-        register("parcool_larm_bar_ry", "bar", "Left arm y rotation that puts the hand on the bar, radians", player -> bar(player).leftY());
-        register("parcool_larm_bar_lift", "bar", "Pixels to raise the left shoulder for the hand to reach the bar", player -> bar(player).leftLift());
-        register("parcool_rarm_bar_reach", "bar", "Moving along the bar: 0 while the right hand holds, 0.3 let go and hanging, 1 at its next grip",
+        registry.add("parcool_bar_ik", "bar", "1 while the hands are on the bar, else 0", player -> bar(player).valid() ? 1f : 0f);
+        registry.add("parcool_rarm_bar_rx", "bar", "Right arm x rotation that puts the hand on the bar, radians", player -> bar(player).rightX());
+        registry.add("parcool_rarm_bar_ry", "bar", "Right arm y rotation that puts the hand on the bar, radians", player -> bar(player).rightY());
+        registry.add("parcool_bar_raise", "bar", "Pixels to raise the body under the bar so the hands reach it", player -> bar(player).raise());
+        registry.add("parcool_rarm_bar_rz", "bar", "Right arm z rotation on the bar, radians; along the bar the arms swing by x and lean by z, with no y", player -> bar(player).rightZ());
+        registry.add("parcool_larm_bar_rz", "bar", "Left arm z rotation on the bar, radians", player -> bar(player).leftZ());
+        registry.add("parcool_rarm_bar_lift", "bar", "Pixels to raise the right shoulder for the hand to reach the bar", player -> bar(player).rightLift());
+        registry.add("parcool_larm_bar_rx", "bar", "Left arm x rotation that puts the hand on the bar, radians", player -> bar(player).leftX());
+        registry.add("parcool_larm_bar_ry", "bar", "Left arm y rotation that puts the hand on the bar, radians", player -> bar(player).leftY());
+        registry.add("parcool_larm_bar_lift", "bar", "Pixels to raise the left shoulder for the hand to reach the bar", player -> bar(player).leftLift());
+        registry.add("parcool_rarm_bar_reach", "bar", "Moving along the bar: 0 while the right hand holds, 0.3 let go and hanging, 1 at its next grip",
                 player -> doing(action(player, "HANG_DOWN")) ? ParCoolHandIK.barPhase(player.getUUID(), true) : 0f);
-        register("parcool_larm_bar_reach", "bar", "Moving along the bar: 0 while the left hand holds, 0.3 let go and hanging, 1 at its next grip",
+        registry.add("parcool_larm_bar_reach", "bar", "Moving along the bar: 0 while the left hand holds, 0.3 let go and hanging, 1 at its next grip",
                 player -> doing(action(player, "HANG_DOWN")) ? ParCoolHandIK.barPhase(player.getUUID(), false) : 0f);
     }
 
-    private static void registerLimbTargets() {
-        register("parcool_rleg_ik", "hang", "1 while hanging with wall below for the right foot to stand on, else 0",
+    private static void registerLimbTargets(Registry registry) {
+        registry.add("parcool_rleg_ik", "hang", "1 while hanging with wall below for the right foot to stand on, else 0",
                 player -> legs(player).rightValid() ? 1f : 0f);
-        register("parcool_rleg_ik_rx", "hang", "Right leg x rotation that sets the foot on the wall, radians", player -> legs(player).rightX());
-        register("parcool_rleg_ik_rz", "hang", "Right leg z rotation (outward positive) that sets the foot on the wall, radians", player -> legs(player).rightZ());
-        register("parcool_lleg_ik", "hang", "1 while hanging with wall below for the left foot to stand on, else 0",
+        registry.add("parcool_rleg_ik_rx", "hang", "Right leg x rotation that sets the foot on the wall, radians", player -> legs(player).rightX());
+        registry.add("parcool_rleg_ik_rz", "hang", "Right leg z rotation (outward positive) that sets the foot on the wall, radians", player -> legs(player).rightZ());
+        registry.add("parcool_lleg_ik", "hang", "1 while hanging with wall below for the left foot to stand on, else 0",
                 player -> legs(player).leftValid() ? 1f : 0f);
-        register("parcool_lleg_ik_rx", "hang", "Left leg x rotation that sets the foot on the wall, radians", player -> legs(player).leftX());
-        register("parcool_lleg_ik_rz", "hang", "Left leg z rotation (outward negative) that sets the foot on the wall, radians", player -> legs(player).leftZ());
-        register("parcool_rarm_ik", "hang", "1 while hanging with a ledge top found for the right hand, else 0",
+        registry.add("parcool_lleg_ik_rx", "hang", "Left leg x rotation that sets the foot on the wall, radians", player -> legs(player).leftX());
+        registry.add("parcool_lleg_ik_rz", "hang", "Left leg z rotation (outward negative) that sets the foot on the wall, radians", player -> legs(player).leftZ());
+        registry.add("parcool_rarm_ik", "hang", "1 while hanging with a ledge top found for the right hand, else 0",
                 player -> hands(player).rightValid() ? 1f : 0f);
-        register("parcool_larm_ik", "hang", "1 while hanging with a ledge top found for the left hand, else 0",
+        registry.add("parcool_larm_ik", "hang", "1 while hanging with a ledge top found for the left hand, else 0",
                 player -> hands(player).leftValid() ? 1f : 0f);
-        register("parcool_rarm_ik_rx", "hang", "Right arm x rotation that puts the hand on the ledge, radians",
+        registry.add("parcool_rarm_ik_rx", "hang", "Right arm x rotation that puts the hand on the ledge, radians",
                 player -> hands(player).rightX());
-        register("parcool_rarm_ik_ry", "hang", "Right arm y rotation that puts the hand on the ledge, radians",
+        registry.add("parcool_rarm_ik_ry", "hang", "Right arm y rotation that puts the hand on the ledge, radians",
                 player -> hands(player).rightY());
-        register("parcool_rarm_ik_reach", "hang", "Shoulder to ledge over the arm's length; above 1 the hand falls short",
+        registry.add("parcool_rarm_ik_reach", "hang", "Shoulder to ledge over the arm's length; above 1 the hand falls short",
                 player -> hands(player).rightReach());
-        register("parcool_rarm_ik_lift", "hang", "How far to raise the right shoulder for the hand to reach, pixels",
+        registry.add("parcool_rarm_ik_lift", "hang", "How far to raise the right shoulder for the hand to reach, pixels",
                 player -> hands(player).rightLift());
-        register("parcool_larm_ik_rx", "hang", "Left arm x rotation that puts the hand on the ledge, radians",
+        registry.add("parcool_larm_ik_rx", "hang", "Left arm x rotation that puts the hand on the ledge, radians",
                 player -> hands(player).leftX());
-        register("parcool_larm_ik_ry", "hang", "Left arm y rotation that puts the hand on the ledge, radians",
+        registry.add("parcool_larm_ik_ry", "hang", "Left arm y rotation that puts the hand on the ledge, radians",
                 player -> hands(player).leftY());
-        register("parcool_larm_ik_reach", "hang", "Shoulder to ledge over the arm's length; above 1 the hand falls short",
+        registry.add("parcool_larm_ik_reach", "hang", "Shoulder to ledge over the arm's length; above 1 the hand falls short",
                 player -> hands(player).leftReach());
-        register("parcool_larm_ik_lift", "hang", "How far to raise the left shoulder for the hand to reach, pixels",
+        registry.add("parcool_larm_ik_lift", "hang", "How far to raise the left shoulder for the hand to reach, pixels",
                 player -> hands(player).leftLift());
-        register("parcool_body_held", "body", "How much the torso shows ParCool's pose instead of the pack's, 0 to 1; a cape follows the pack's torso variables, so it can ease them out by this",
+        registry.add("parcool_body_held", "body", "How much the torso shows ParCool's pose instead of the pack's, 0 to 1; a cape follows the pack's torso variables, so it can ease them out by this",
                 player -> ParCoolPose.bodyHeld(player.getUUID()));
-        register("parcool_climb", "climb", "Progress climbing up from a ledge, 0 to 1",
+        registry.add("parcool_climb", "climb", "Progress climbing up from a ledge, 0 to 1",
                 ParCoolPackVariables::climbProgress);
     }
 

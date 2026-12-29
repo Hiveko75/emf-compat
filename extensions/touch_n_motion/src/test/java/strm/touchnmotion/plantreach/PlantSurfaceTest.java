@@ -3,7 +3,10 @@ package strm.touchnmotion.plantreach;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
+import strm.emfcompat.core.ik.IKFrame;
 
 import java.util.Map;
 
@@ -22,6 +25,28 @@ class PlantSurfaceTest {
     private static Vec3 inside(AABB plant) {
         return PlantReach.nearestInField(PLAYER, Map.of(BlockPos.ZERO, plant),
                 FROM, Vec3.ZERO, Vec3.ZERO, SIDE, AHEAD, 0, 1);
+    }
+
+    @Test
+    void solvesTheArmInModelSpaceAndDropsSupportDuringBriefGaps() {
+        var frame = IKFrame.capture(new Matrix4f().scaling(1.6f, -1.6f, -1.6f), FROM);
+        var shoulder = new Vector3f();
+        var plant = new AABB(.4, 0, -.2, 1, .7, .2);
+        var plants = Map.of(BlockPos.ZERO, plant);
+        var beside = new BlockPos(-1, 0, 0);
+        var reach = PlantReach.reach(PLAYER, beside, plants, frame, shoulder, 1, null);
+        assertNotNull(reach);
+        assertSame(plant, reach.box());
+        assertTrue(Float.isFinite(reach.pitch()));
+        assertTrue(Float.isFinite(reach.yaw()));
+        var lingering = reach.withoutSupport();
+        assertNull(lingering.box());
+        assertEquals(reach.point(), lingering.point());
+        var inside = PlantReach.reach(PLAYER, BlockPos.ZERO, plants, frame, shoulder, 1, reach.point());
+        assertNotNull(inside);
+        assertNull(inside.box());
+        assertNull(PlantReach.reach(PLAYER, beside, Map.of(), frame, shoulder, 1, null));
+        assertNull(PlantReach.reach(PLAYER, beside, plants, frame, shoulder, 0, null));
     }
 
     @Test

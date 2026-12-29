@@ -105,8 +105,15 @@ public final class PlantReach implements InteractionProvider {
         Selection selection = context.data(Selection::new);
         Map<BlockPos, AABB> plants = selection.plants(player, context.now());
         // Nothing growing within reach - by far the usual case - costs nothing more.
-        Reach right = plants.isEmpty() ? null : reach(player, plants, context.frame(), RIGHT_SHOULDER, -1f, selection.right);
-        Reach left = plants.isEmpty() ? null : reach(player, plants, context.frame(), LEFT_SHOULDER, 1f, selection.left);
+        Reach right = null;
+        Reach left = null;
+        if (!plants.isEmpty()) {
+            // Farmland sits below the crop. Both arms use the same standing cell and footprint.
+            BlockPos standing = BlockPos.containing(player.getX(), player.getY() + .3, player.getZ());
+            AABB body = player.getBoundingBox();
+            right = reach(body, standing, plants, context.frame(), RIGHT_SHOULDER, -1f, selection.right);
+            left = reach(body, standing, plants, context.frame(), LEFT_SHOULDER, 1f, selection.left);
+        }
         // Walking by the very edge of a field a plant is in reach for a frame or two and out again: the hand is not
         // sent out for those, and not called back for as short a gap.
         right = selection.rightArm.advance(right, context.dt(), Reach::withoutSupport);
@@ -203,13 +210,14 @@ public final class PlantReach implements InteractionProvider {
     /** A plant broken or grown shows in the hands within this. */
     private static final long STALE_NANOS = 250_000_000L;
     record Surface(Vec3 point, AABB box) {}
-    private record Reach(float pitch, float yaw, Vec3 point, AABB box) {
+    record Reach(float pitch, float yaw, Vec3 point, AABB box) {
         Reach withoutSupport() {
             return new Reach(pitch, yaw, point, null);
         }
     }
 
-    private static Reach reach(AbstractClientPlayer player, Map<BlockPos, AABB> plants, IKFrame frame, Vector3f shoulder, float out, Vec3 previous) {
+    static Reach reach(AABB body, BlockPos standing, Map<BlockPos, AABB> plants, IKFrame frame,
+                       Vector3f shoulder, float out, Vec3 previous) {
         Vector3f sidewaysWorld = frame.modelToWorld().transformDirection(new Vector3f(out, 0, 0));
         Vector3f aheadWorld = frame.modelToWorld().transformDirection(new Vector3f(0, 0, -1));
         Vec3 side = new Vec3(sidewaysWorld.x, 0, sidewaysWorld.z);
@@ -225,7 +233,6 @@ public final class PlantReach implements InteractionProvider {
         double lowest = from.y - arm;
         double highest = from.y - BELOW_SHOULDER;
 
-        Level level = player.level();
         // Standing in the plants themselves there is no row to slide a hand along: every block
         // around is one, and an edge picked block by block sends the hands from plant to plant.
         // There the hand goes to the nearest top beside the body, as it always did, and the
@@ -233,15 +240,14 @@ public final class PlantReach implements InteractionProvider {
         // (A little above the soles: farmland is lower than a block, and the crop is in the block over it.)
         // (A field of crops is not such a place: its top is one surface, and the hand lies on it out to the side the
         // same within the field as beside it - there is no break as the walker steps in or out.)
-        BlockPos standing = BlockPos.containing(player.getX(), player.getY() + .3, player.getZ());
         AABB under = plants.get(standing);
         if (under != null && !fills(standing, under)) {
-            Vec3 point = nearestInField(player.getBoundingBox(), plants, from, hanging, centre, side, ahead, lowest, highest);
+            Vec3 point = nearestInField(body, plants, from, hanging, centre, side, ahead, lowest, highest);
             if (point == null || point.distanceTo(from) > arm) return null;
             IKResult result = OneBoneIK.solveXY(frame, shoulder, point, ARM, 0f, 0f);
             return result == null ? null : new Reach(result.x(), result.y(), point, null);
         }
-        Surface surface = nearest(player.getBoundingBox(), plants, from, hanging, centre, side, ahead, lowest, highest, previous);
+        Surface surface = nearest(body, plants, from, hanging, centre, side, ahead, lowest, highest, previous);
         if (surface == null) return null;
         Vec3 best = surface.point();
         if (best.distanceTo(from) > arm + 1e-6) return null;

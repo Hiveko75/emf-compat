@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
 
 /**
@@ -26,13 +27,13 @@ public final class MountShapes {
             strm.touchnmotion.ride.shape.CitadelShape::measure));
     private static final Map<Object, MountShape> BY_MODEL = new WeakHashMap<>();
     private static final Map<Object, MountShape> BY_TYPE = new WeakHashMap<>();
-    private static boolean failed;
+    private static final AtomicBoolean FAILED = new AtomicBoolean();
 
     private MountShapes() {
     }
 
     public static MountShape of(LivingEntity mount) {
-        Object model = failed ? null : safeModel(mount);
+        Object model = FAILED.get() ? null : safeModel(mount);
         Map<Object, MountShape> cache = model != null ? BY_MODEL : BY_TYPE;
         Object key = model != null ? model : mount.getType();
         MountShape shape = cache.get(key);
@@ -77,8 +78,9 @@ public final class MountShapes {
             MountShape parts = model == null ? null : PartShape.measure(mount, model);
             if (parts != null) return parts;
         } catch (Throwable t) {
-            if (!failed) LOGGER.warn("[MountShape] measuring {} failed; going by hitboxes from now on", mount.getType(), t);
-            failed = true;
+            if (FAILED.compareAndSet(false, true)) {
+                LOGGER.warn("[MountShape] measuring {} failed; going by hitboxes from now on", mount.getType(), t);
+            }
         }
         return HitboxShape.measure(mount);
     }

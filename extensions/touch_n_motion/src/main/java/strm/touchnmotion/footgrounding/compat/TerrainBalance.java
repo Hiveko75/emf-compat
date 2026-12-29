@@ -64,47 +64,80 @@ final class TerrainBalance {
             List<SubLevels.Space> spaces = SubLevels.around(player.level(),
                     new AABB(centre, centre).inflate(1));
             sample(player, centre, spaces);
-            List<SupportSurface.Point> points = new ArrayList<>();
-            List<BalanceMath.Sample> heights = new ArrayList<>();
-            Vec3 normal = Vec3.ZERO;
-            raisedCollision = false;
-            contactDrop = 0;
-            // Near a fence edge the hitbox can still overlap its support while the model
-            // centre is outside it. The small scan then sees only one edge and mistakes
-            // the fence for broad floor. Expand only when that scan cannot identify a beam.
-            for (int radius : new int[]{4, 8}) {
-                for (int x = -radius; x <= radius; x++) for (int z = -radius; z <= radius; z++) {
-                    if (radius == 8 && Math.abs(x) <= 4 && Math.abs(z) <= 4) continue;
-                    Vec3 foot = frame.jointWorld(new Vector3f(x * SPACING, 24, z * SPACING));
-                    Floor hit = floor(player, foot, spaces);
-                    if (hit != null && Math.abs(hit.supportY - player.getY()) <= 0.6) {
-                        float height = frame.relativeToJoint(hit.position, new Vector3f(0, 24, 0)).y;
-                        heights.add(new BalanceMath.Sample(x * SPACING, z * SPACING, height));
-                    }
-                    // Only the surface carrying the hitbox, never a distant floor below a fence
-                    // or a wall above it. Slabs/stairs still use the existing vertical foot solver.
-                    if (hit == null || Math.abs(hit.supportY - player.getY()) > 0.15) continue;
-                    points.add(new SupportSurface.Point(x * SPACING, z * SPACING));
-                    raisedCollision |= hit.supportY - hit.position.y > 0.2;
-                    contactDrop = Math.max(contactDrop, (float)((hit.supportY - hit.position.y) * 16 / 0.9375));
-                    normal = normal.add(hit.normal);
-                }
-                surface = new SupportSurface(points, SPACING, radius * SPACING);
-                if (surface.narrow > 0 || radius == 4 && points.size() == 81) break;
-            }
-            pitchTarget = rollTarget = 0;
-            if (!points.isEmpty()) {
-                Vec3 n = normal.normalize();
-                Vector3f model = frame.relativeToJoint(centre.add(n), new Vector3f(0, 24, 0));
-                float[] tilt = BalanceMath.slope(model.x, model.y, model.z);
-                if (Math.abs(model.x) + Math.abs(model.z) < 0.01f) {
-                    // Stair/slab ramps: the tread normals alone are all vertical.
-                    tilt = BalanceMath.surfaceSlope(heights);
-                }
-                pitchTarget = tilt[0];
-                rollTarget = tilt[1];
-            }
+            scan(frame, centre, player.getY(), foot -> floor(player, foot, spaces));
         }
+        balance(r, l, player.walkAnimation.speed(), dt);
+        armsFree = !strm.touchnmotion.platform.Platform.swinging(player) && !player.isUsingItem()
+                && !PoseManager.hasArmPoseExcept(player.getUUID(), "");
+    }
+
+    /** A single scan, in model pixels. Expand at an edge without probing the inner square twice. */
+    private static final class Scan {
+        private static final int INNER = 4;
+        private static final int OUTER = 8;
+        private static final int INNER_WIDTH = 2 * INNER + 1;
+        private final List<SupportSurface.Point> points = new ArrayList<>();
+        private final List<BalanceMath.Sample> heights = new ArrayList<>();
+        private Vec3 normal = Vec3.ZERO;
+        private boolean raised;
+        private float drop;
+
+        private SupportSurface ring(IKFrame frame, double height, Function<Vec3, Floor> probe, int radius) {
+            for (int x = -radius; x <= radius; x++) {
+                for (int z = -radius; z <= radius; z++) {
+                    if (radius > INNER && Math.abs(x) <= INNER && Math.abs(z) <= INNER) continue;
+                    float dx = x * SPACING;
+                    float dz = z * SPACING;
+                    Vec3 foot = frame.jointWorld(new Vector3f(dx, 24, dz));
+                    collect(frame, dx, dz, height, probe.apply(foot));
+                }
+            }
+            return new SupportSurface(points, SPACING, radius * SPACING);
+        }
+
+        private void collect(IKFrame frame, float x, float z, double height, Floor hit) {
+            if (hit == null) return;
+            double distance = Math.abs(hit.supportY - height);
+            if (distance <= 0.6) {
+                float y = frame.relativeToJoint(hit.position, new Vector3f(0, 24, 0)).y;
+                heights.add(new BalanceMath.Sample(x, z, y));
+            }
+            // Only the surface carrying the hitbox, never a distant floor below a fence.
+            if (distance > 0.15) return;
+            points.add(new SupportSurface.Point(x, z));
+            double gap = hit.supportY - hit.position.y;
+            raised |= gap > 0.2;
+            drop = Math.max(drop, (float) (gap * 16 / 0.9375));
+            normal = normal.add(hit.normal);
+        }
+
+        private SupportSurface support(IKFrame frame, double height, Function<Vec3, Floor> probe) {
+            SupportSurface inner = ring(frame, height, probe, INNER);
+            // At a fence edge the small scan may see only one side and mistake it for broad floor.
+            if (inner.narrow > 0 || points.size() == INNER_WIDTH * INNER_WIDTH) return inner;
+            return ring(frame, height, probe, OUTER);
+        }
+
+        private float[] tilt(IKFrame frame, Vec3 centre) {
+            if (points.isEmpty()) return new float[2];
+            Vector3f model = frame.relativeToJoint(centre.add(normal.normalize()), new Vector3f(0, 24, 0));
+            // Stair and slab faces have vertical normals. Fit their tread heights instead.
+            if (Math.abs(model.x) + Math.abs(model.z) < 0.01f) return BalanceMath.surfaceSlope(heights);
+            return BalanceMath.slope(model.x, model.y, model.z);
+        }
+    }
+
+    void scan(IKFrame frame, Vec3 centre, double height, Function<Vec3, Floor> probe) {
+        Scan scan = new Scan();
+        surface = scan.support(frame, height, probe);
+        float[] tilt = scan.tilt(frame, centre);
+        pitchTarget = tilt[0];
+        rollTarget = tilt[1];
+        raisedCollision = scan.raised;
+        contactDrop = scan.drop;
+    }
+
+    void balance(float[] r, float[] l, float speed, double dt) {
         float k = Smoothing.snapFirst(dt, 0.12);
         narrow += (surface.narrow - narrow) * k;
         pitch += (pitchTarget - pitch) * k;
@@ -114,11 +147,9 @@ final class TerrainBalance {
         float lean = roll + surface.lateralOffset() * narrow * (float) Math.toRadians(12) / 6;
         float counterTarget = BalanceMath.counterbalance(lean) * narrow;
         counterbalance += (counterTarget - counterbalance) * Smoothing.snapFirst(dt, 0.16);
-        float idle = SupportSurface.clamp(1 - player.walkAnimation.speed() / 0.25f, 0, 1);
+        float idle = SupportSurface.clamp(1 - speed / 0.25f, 0, 1);
         shift(balanced(r), -1.9f, right, dt, idle);
         shift(balanced(l), 1.9f, left, dt, idle);
-        armsFree = !strm.touchnmotion.platform.Platform.swinging(player) && !player.isUsingItem()
-                && !PoseManager.hasArmPoseExcept(player.getUUID(), "");
     }
 
     /** Whether the model has moved or turned since the last scan - on its craft's deck when it stands on one. */

@@ -11,8 +11,11 @@ import strm.touchnmotion.platform.Platform;
 import strm.touchnmotion.ride.BoatRide;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -37,11 +40,69 @@ public final class NeaCompat {
         OURS.put("enableHorseLegAnimation", riding);
     }
 
-    /** What each switch was before this mod turned it off. */
-    private static final Map<String, Boolean> WAS = new LinkedHashMap<>();
+    private static final Switches SWITCHES = new Switches(OURS);
     private static Boolean present;
-    private static boolean failed;
-    private static int ticks;
+
+    /** Keep ownership of the settings we changed. An option already off belongs to the player. */
+    static final class Switches {
+        private final Map<String, BooleanSupplier> controls;
+        private final Set<String> disabled = new LinkedHashSet<>();
+        private final Map<String, Field> fields = new LinkedHashMap<>();
+        private Class<?> type;
+        private int ticks;
+        private boolean failed;
+
+        Switches(Map<String, BooleanSupplier> controls) {
+            this.controls = controls;
+        }
+
+        boolean due() {
+            return !failed && ticks++ % EVERY_TICKS == 0;
+        }
+
+        void stop() {
+            failed = true;
+        }
+
+        boolean apply(Object config, boolean on) throws ReflectiveOperationException {
+            if (config == null) return false;
+            if (config.getClass() != type) bind(config);
+            boolean changed = false;
+            for (Map.Entry<String, Field> entry : fields.entrySet()) {
+                String name = entry.getKey();
+                boolean off = on && controls.get(name).getAsBoolean();
+                changed |= update(config, name, entry.getValue(), off);
+            }
+            return changed;
+        }
+
+        /** Check all names before changing any option on an unfamiliar NEA version. */
+        private void bind(Object config) throws ReflectiveOperationException {
+            Map<String, Field> resolved = new LinkedHashMap<>();
+            for (String name : controls.keySet()) {
+                Field field = config.getClass().getField(name);
+                if (field.getType() != boolean.class || Modifier.isFinal(field.getModifiers()) || !field.canAccess(Modifier.isStatic(field.getModifiers()) ? null : config)) {
+                    throw new IllegalAccessException(name);
+                }
+                resolved.put(name, field);
+            }
+            fields.clear();
+            fields.putAll(resolved);
+            type = config.getClass();
+        }
+
+        private boolean update(Object config, String name, Field field, boolean off) throws IllegalAccessException {
+            if (off) {
+                if (!field.getBoolean(config)) return false;
+                field.setBoolean(config, false);
+                disabled.add(name);
+                return true;
+            }
+            if (!disabled.remove(name) || field.getBoolean(config)) return false;
+            field.setBoolean(config, true);
+            return true;
+        }
+    }
 
     private NeaCompat() {
     }
@@ -54,7 +115,7 @@ public final class NeaCompat {
 
     /** Once a second: each of its switches is as this mod's settings want it. */
     public static void tick() {
-        if (failed || ticks++ % EVERY_TICKS != 0) return;
+        if (!SWITCHES.due()) return;
         if (present == null) present = Platform.isModLoaded("notenoughanimations");
         if (!present) return;
         try {
@@ -62,22 +123,9 @@ public final class NeaCompat {
             if (config == null) return;
             boolean on = EMFCompatCore.isCompatEnabled() && EMFCompatConfig.getBoolean(TouchNMotionMod.KEY_ENABLED, true)
                     && EMFCompatConfig.getBoolean(KEY_ENABLED, true);
-            boolean changed = false;
-            for (Map.Entry<String, BooleanSupplier> each : OURS.entrySet()) {
-                Field field = config.getClass().getField(each.getKey());
-                boolean off = on && each.getValue().getAsBoolean();
-                if (off && field.getBoolean(config)) {
-                    WAS.putIfAbsent(each.getKey(), true);
-                    field.setBoolean(config, false);
-                    changed = true;
-                } else if (!off && WAS.remove(each.getKey()) != null && !field.getBoolean(config)) {
-                    field.setBoolean(config, true);
-                    changed = true;
-                }
-            }
-            if (changed) refresh();
+            if (SWITCHES.apply(config, on)) refresh();
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-            failed = true;
+            SWITCHES.stop();
             LOGGER.warn("[NeaCompat] cannot reach Not Enough Animations' settings; its animations are left as they are", e);
         }
     }
@@ -89,6 +137,6 @@ public final class NeaCompat {
         if (instance == null) return;
         Object provider = loader.getField("animationProvider").get(instance);
         if (provider != null) provider.getClass().getMethod("refreshEnabledAnimations").invoke(provider);
-        if (strm.touchnmotion.DebugLog.decisions()) LOGGER.info("[NeaCompat] kept off now: {}", WAS.keySet());
+        if (strm.touchnmotion.DebugLog.decisions()) LOGGER.info("[NeaCompat] kept off now: {}", SWITCHES.disabled);
     }
 }

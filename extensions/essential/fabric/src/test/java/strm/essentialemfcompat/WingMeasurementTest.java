@@ -13,6 +13,22 @@ class WingMeasurementTest {
     private final Object bone = new Object();
 
     @Test
+    void repeatedGroundedProbesDoNotStartAPrivateDrawOrReplaceTheCollector() {
+        WingCapture.prepare();
+        WingCapture.prepare();
+        assertFalse(WingCapture.inPrivateDraw());
+        assertNull(WingCapture.left());
+        assertNull(WingCapture.right());
+        WingCapture.begin();
+        try {
+            assertNull(WingCapture.collector(null, null, null));
+            assertFalse(WingCapture.unfolded());
+        } finally {
+            WingCapture.finish();
+        }
+    }
+
+    @Test
     void nestedPrivateDrawsWithoutWingsLeaveTheOriginalTrailSampleAvailable() {
         assertFalse(WingCapture.inPrivateDraw());
         WingCapture.enter();
