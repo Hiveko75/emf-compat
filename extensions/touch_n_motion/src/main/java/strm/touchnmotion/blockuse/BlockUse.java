@@ -218,7 +218,7 @@ public final class BlockUse implements InteractionProvider {
         AbstractClientPlayer player = context.player();
         long now = context.now();
         State state = STATES.seen(player.getUUID(), now).value;
-        state.lean[0] = state.lean[1] = state.lean[2] = 0f;
+        java.util.Arrays.fill(state.lean, 0f);
         boolean shown = false;
         float standUp = 0f;
         state.crouching = player.getPose() == Pose.CROUCHING;

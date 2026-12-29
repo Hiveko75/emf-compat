@@ -218,7 +218,7 @@ public final class ButtonPress implements InteractionProvider {
         State state = STATES.seen(player.getUUID(), now).value;
         double dt = context.dt();
         GRIPS.clear();
-        state.lean[0] = state.lean[1] = state.lean[2] = 0f;
+        java.util.Arrays.fill(state.lean, 0f);
         float[] legTarget = null;
         float stretchTarget = 0f;
         Vector3f leverWanted = new Vector3f();

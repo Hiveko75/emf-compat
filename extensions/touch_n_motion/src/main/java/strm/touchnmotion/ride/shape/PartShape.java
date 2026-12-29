@@ -38,8 +38,7 @@ public final class PartShape {
         List<float[]> boxes = new ArrayList<>();
         Set<ModelPart> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         for (ModelPart root : roots) collect(root, 0f, 0f, 0f, boxes, seen);
-        MountGeometry geometry = MountGeometry.measure(boxes);
-        return geometry == null ? null : geometry.scaled(strm.touchnmotion.platform.Platform.rendererScale(mount));
+        return MountGeometry.measure(boxes, () -> strm.touchnmotion.platform.Platform.rendererScale(mount));
     }
 
     /** The renderer's model for this mount; {@code null} for a renderer without one. */

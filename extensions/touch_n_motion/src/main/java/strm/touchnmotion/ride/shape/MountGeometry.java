@@ -3,13 +3,16 @@ package strm.touchnmotion.ride.shape;
 import strm.touchnmotion.ride.MountShape;
 
 import java.util.List;
+import java.util.function.DoubleSupplier;
 
 /** Mount measurements in model pixels, independent of the renderer's scale. */
-record MountGeometry(float halfWidth, float[][] hooves, float ground) {
+final class MountGeometry {
+    private MountGeometry() {}
+
     /** Pixels: a hoof's box is no wider than this and at least this tall, its sole within this of the lowest. */
     private static final float HOOF_WIDEST = 7f, HOOF_SHORTEST = 3f, SOLE_TOLERANCE = 1.5f;
 
-    static MountGeometry measure(List<float[]> boxes) {
+    static MountShape measure(List<float[]> boxes, DoubleSupplier rendererScale) {
         float[] barrel = null;
         float most = 0f;
         float lowest = -Float.MAX_VALUE;
@@ -20,7 +23,8 @@ record MountGeometry(float halfWidth, float[][] hooves, float ground) {
         }
         if (barrel == null) return null;
         float halfWidth = (barrel[3] - barrel[0]) / 2f;
-        return new MountGeometry(halfWidth, hoofCentres(boxes, barrel, lowest), lowest);
+        float[][] hooves = hoofCentres(boxes, barrel, lowest);
+        return new MountShape(halfWidth, hooves, lowest, (float) rendererScale.getAsDouble(), "parts");
     }
 
     private static float[][] hoofCentres(List<float[]> boxes, float[] barrel, float lowest) {
@@ -44,9 +48,5 @@ record MountGeometry(float halfWidth, float[][] hooves, float ground) {
     private static boolean isHoof(float[] box, float lowest) {
         return box[4] >= lowest - SOLE_TOLERANCE && box[3] - box[0] <= HOOF_WIDEST
                 && box[5] - box[2] <= HOOF_WIDEST && box[4] - box[1] >= HOOF_SHORTEST;
-    }
-
-    MountShape scaled(float scale) {
-        return new MountShape(halfWidth, hooves, ground, scale, "parts");
     }
 }

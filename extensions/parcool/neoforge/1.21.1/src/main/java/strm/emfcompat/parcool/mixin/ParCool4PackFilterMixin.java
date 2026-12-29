@@ -14,6 +14,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import strm.emfcompat.parcool.compat.PackBlend;
 import strm.emfcompat.parcool.compat.ParCool4PackTransforms;
 import strm.emfcompat.parcool.compat.ParCoolPackVariables;
 
@@ -35,9 +36,6 @@ public abstract class ParCool4PackFilterMixin implements ParCool4PackTransforms 
 
     @Shadow
     public abstract BlendingModelTransform getTransformation(boolean firstPersonView, float partial);
-
-    /** How long a ParCool pose takes to ease in over the pack at the least. */
-    @Unique private static final long EMFCOMPAT$EASE_IN_NANOS = 200_000_000L;
 
     /** Render thread only; marks the nested calls. */
     @Unique private static boolean emfcompat$recomputing;
@@ -63,14 +61,7 @@ public abstract class ParCool4PackFilterMixin implements ParCool4PackTransforms 
 
         List<Object> lean = new ArrayList<>();
         List<Object> turn = new ArrayList<>();
-        if (full != null) {
-            for (Object entry : animators) {
-                // Not a switch: that would put a synthetic inner class in this mixin.
-                ParCoolPackVariables.PackPlay play = ParCoolPackVariables.packPlays(owner, entry);
-                if (play == ParCoolPackVariables.PackPlay.LEAN) lean.add(entry);
-                else if (play == ParCoolPackVariables.PackPlay.TURN) turn.add(entry);
-            }
-        }
+        if (full != null) emfcompat$collectMoves(lean, turn);
 
         BlendingModelTransform limbs = full;
         BlendingModelTransform body = full;
@@ -93,26 +84,7 @@ public abstract class ParCool4PackFilterMixin implements ParCool4PackTransforms 
                     animators.removeIf(lean::contains);
                     body = animators.isEmpty() ? null : getTransformation(false, partial);
 
-                    // ParCool morphs the torso of the move before (a jump's roll, a slide) into the
-                    // pack-played one's over that one's fade-in. With the hands held on a ledge the
-                    // leftover roll swings the body around them, so it goes three times as fast.
-                    int firstTurn = Integer.MAX_VALUE;
-                    float turnFactor = 0f;
-                    for (int i = 0; i < all.size(); i++) {
-                        if (!turn.contains(all.get(i))) continue;
-                        firstTurn = Math.min(firstTurn, i);
-                        turnFactor = Math.max(turnFactor, ((ParCool4WorkingEntryAccessor) all.get(i))
-                                .emfcompat$animator().getCurrentBlendFactor(false, partial));
-                    }
-                    List<Object> older = new ArrayList<>();
-                    for (int i = 0; i < firstTurn && i < all.size(); i++) {
-                        if (!lean.contains(all.get(i))) older.add(all.get(i));
-                    }
-                    if (body != null && !older.isEmpty()) {
-                        animators.removeIf(older::contains);
-                        BlendingModelTransform newer = animators.isEmpty() ? null : getTransformation(false, partial);
-                        body = emfcompat$torsoMorph(body, newer, Math.min(1f, turnFactor * 3f));
-                    }
+                    body = emfcompat$blendTurn(body, all, lean, turn, partial);
                 }
             } finally {
                 animators.clear();
@@ -125,25 +97,48 @@ public abstract class ParCool4PackFilterMixin implements ParCool4PackTransforms 
         // vanilla pose that is a quick snap, over a pack's run it is a jump cut. So a pose that
         // appears after none eases in over a short minimum, torso included.
         long now = System.nanoTime();
-        if (limbs == null && body == null) {
-            emfcompat$shownSince = -1;
-        } else if (emfcompat$shownSince < 0) {
-            emfcompat$shownSince = now;
-        }
-        // The limbs on their own clock too: under a pack-played move that keeps ParCool's torso (a
-        // pole climb) the torso is shown all along, and the limbs of the move after it (sliding down
-        // into a hang) snapped in over the pack's.
-        if (limbs == null) {
-            emfcompat$limbsShownSince = -1;
-        } else if (emfcompat$limbsShownSince < 0) {
-            emfcompat$limbsShownSince = now;
-        }
-        float t = Math.min(1f, (now - emfcompat$shownSince) / (float) EMFCOMPAT$EASE_IN_NANOS);
-        float ease = t * t * (3f - 2f * t);
-        float lt = Math.min(1f, (now - emfcompat$limbsShownSince) / (float) EMFCOMPAT$EASE_IN_NANOS);
-        float limbsEase = lt * lt * (3f - 2f * lt);
+        emfcompat$shownSince = PackBlend.started(emfcompat$shownSince, limbs != null || body != null, now);
+        // A pole climb keeps the torso visible. The limbs need their own clock when they return.
+        emfcompat$limbsShownSince = PackBlend.started(emfcompat$limbsShownSince, limbs != null, now);
+        float ease = PackBlend.ease(emfcompat$shownSince, now);
+        float limbsEase = PackBlend.ease(emfcompat$limbsShownSince, now);
         emfcompat$limbs = emfcompat$eased(limbs, Math.min(ease, limbsEase), limbsKept, true);
         emfcompat$body = emfcompat$eased(body, ease, bodyKept, false);
+        emfcompat$applyTurns(turn, partial, now);
+        emfcompat$ready = true;
+    }
+
+    @Unique
+    private void emfcompat$collectMoves(List<Object> lean, List<Object> turn) {
+        for (Object entry : animators) {
+            // Not a switch: that would put a synthetic inner class in this mixin.
+            ParCoolPackVariables.PackPlay play = ParCoolPackVariables.packPlays(owner, entry);
+            if (play == ParCoolPackVariables.PackPlay.LEAN) lean.add(entry);
+            else if (play == ParCoolPackVariables.PackPlay.TURN) turn.add(entry);
+        }
+    }
+
+    // Accelerate the fade of a previous roll or slide so it cannot swing the torso around fixed hands.
+    @Unique
+    @Nullable
+    private BlendingModelTransform emfcompat$blendTurn(@Nullable BlendingModelTransform body, List<Object> all,
+                                                       List<Object> lean, List<Object> turn, float partial) {
+        float turnFactor = 0f;
+        for (Object entry : all) {
+            if (turn.contains(entry)) {
+                turnFactor = Math.max(turnFactor, ((ParCool4WorkingEntryAccessor) entry)
+                        .emfcompat$animator().getCurrentBlendFactor(false, partial));
+            }
+        }
+        List<Object> older = PackBlend.earlier(all, lean, turn);
+        if (body == null || older.isEmpty()) return body;
+        animators.removeIf(older::contains);
+        BlendingModelTransform newer = animators.isEmpty() ? null : getTransformation(false, partial);
+        return emfcompat$torsoMorph(body, newer, Math.min(1f, turnFactor * 3f));
+    }
+
+    @Unique
+    private void emfcompat$applyTurns(List<Object> turn, float partial, long now) {
         // Only a ledge hang turns the torso a wall at a time; under a bar ParCool turns it smoothly itself.
         boolean ledge = false;
         boolean pole = false;
@@ -156,7 +151,6 @@ public abstract class ParCool4PackFilterMixin implements ParCool4PackTransforms 
         // Climbing a pole the pack plays FA's ladder climb, which sets its own lean: of ParCool's torso
         // only the turn to face the pole stays, not the 15 degrees it leans the body back by.
         if (pole) emfcompat$body = emfcompat$yawOnly(emfcompat$body);
-        emfcompat$ready = true;
     }
 
     /**

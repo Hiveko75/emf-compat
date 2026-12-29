@@ -177,7 +177,8 @@ final class TerrainBalance {
         sampledAt = 0;
         pitchTarget = rollTarget = pitch = roll = narrow = 0;
         counterbalance = 0;
-        right[0] = right[1] = left[0] = left[1] = 0;
+        java.util.Arrays.fill(left, 0);
+        java.util.Arrays.fill(right, 0);
         armsFree = false;
         raisedCollision = false;
         contactDrop = 0;

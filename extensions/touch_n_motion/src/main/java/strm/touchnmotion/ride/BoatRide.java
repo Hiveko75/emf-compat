@@ -72,18 +72,14 @@ public final class BoatRide implements InteractionProvider {
     private static final float HEEL = 0.08f, LONE_TURN = 0.16f;
     /** Boat model pixels: the top of a side plank, and how far along it a hand is looked for. */
     private static final float GUNWALE_Y = -3.6f, GUNWALE_Z = 9f, GUNWALE_HALF = 12f;
-    /** A handle driven out this fast, pixels a second, is a full push. */
-    private static final float FULL_PULL = 28f;
     /** Aiming a boat's cannon: radians the torso leans forward over it, and seconds the hands take to it and back. */
     private static final float AIM_LEAN = 0.22f;
     private static final double AIM_SECONDS = 0.18;
-    /** Seconds: a side's rowing coming on and off, the load on it, the springs' half-life, and how far ahead they are read. */
-    private static final double ACTIVE_SECONDS = 0.22, LOAD_SECONDS = 0.06, SPRING = 0.04, LEAD = 0.12, SLIDE_SECONDS = 0.12;
+    /** Seconds: the springs' half-life, and how far ahead they are read. */
+    private static final double SPRING = 0.04, LEAD = 0.12, SLIDE_SECONDS = 0.12;
 
     private static final class State {
-        /** For the right hand and the left: how far it is rowing, how far out its handle is (-1..1), the load on it, and where the handle was. */
-        final float[] rowing = new float[2], out = new float[2], load = new float[2], was = new float[2];
-        final boolean[] seen = new boolean[2];
+        final PaddleStroke[] strokes = {new PaddleStroke(), new PaddleStroke()};
         final Spring pitch = new Spring(), yaw = new Spring(), roll = new Spring();
         boolean riding;
         float seated;
@@ -133,21 +129,7 @@ public final class BoatRide implements InteractionProvider {
         AbstractClientPlayer player = context.player();
         State state = STATES.seen(player.getUUID(), context.now()).value;
         if (!(player.getVehicle() instanceof Boat boat) || boat.getFirstPassenger() != player) {
-            if (state.riding) {
-                state.riding = false;
-                // Out of the boat the pose is over at once: nothing of it is carried onto the bank.
-                TorsoLean.drop(player.getUUID());
-                state.pitch.set(0);
-                state.yaw.set(0);
-                state.roll.set(0);
-                for (int i = 0; i < 2; i++) {
-                    state.rowing[i] = state.load[i] = 0;
-                    state.seen[i] = false;
-                }
-                state.seated = 0;
-                state.aim = 0;
-                state.breech.clear();
-            }
+            if (state.riding) dismount(state, player.getUUID());
             context.decide(player.getVehicle() instanceof Boat ? "passenger" : "off");
             return;
         }
@@ -167,31 +149,15 @@ public final class BoatRide implements InteractionProvider {
         for (int hand = 0; hand < 2; hand++) {
             int side = (hand == 0) == firstRight ? 0 : 1;
             Vector3f at = hand == 0 ? rightAt : leftAt;
-            boolean active = boat.getPaddleState(side);
-            pulling |= active;
-            state.rowing[hand] += ((active ? 1f : 0f) - state.rowing[hand]) * Smoothing.follow(dt, ACTIVE_SECONDS);
-            // Forward is -z. Against the middle and the ends of the handle's sweep: -1 back at the body, 1 all the way out.
-            float middle = -Body.model(frame, handle(boat, side, 0f, 0.5f, partial)).z;
-            float far = -Body.model(frame, handle(boat, side, 0f, 1f, partial)).z;
-            float span = Math.max(1f, Math.abs(far - middle));
-            float outNow = -at.z;
-            state.out[hand] = Mth.clamp((outNow - middle) / span, -1f, 1f);
-            // The push: the handle driven out from the body, and the deeper the blade the heavier.
-            float back = state.seen[hand] && dt > 1e-4 ? (float) ((outNow - state.was[hand]) / dt) : 0f;
-            state.was[hand] = outNow;
-            state.seen[hand] = true;
-            float time = boat.getRowingTime(side, partial);
-            float deep = 1f - (Mth.sin(-time) + 1f) / 2f;
-            float load = active ? Mth.clamp(back / FULL_PULL, 0f, 1f) * (0.25f + 0.75f * deep) : 0f;
-            state.load[hand] += (load - state.load[hand]) * Smoothing.follow(dt, LOAD_SECONDS);
+            pulling |= sampleStroke(state.strokes[hand], boat, frame, side, partial, -at.z, dt);
         }
         state.seated += (1f - state.seated) * Smoothing.follow(dt, 0.25);
-        float both = Math.max(state.rowing[0], state.rowing[1]);
-        float load = (state.load[0] + state.load[1]) * 0.5f;
+        float both = Math.max(state.strokes[0].rowing(), state.strokes[1].rowing());
+        float load = (state.strokes[0].load() + state.strokes[1].load()) * 0.5f;
         // Rowing on one side the other paddle does not move: that hand is laid on the gunwale instead, to steady the body.
         float leaning = -state.pitch.value;
         for (int hand = 0; hand < 2; hand++) {
-            float free = Ease.smooth(state.rowing[1 - hand] * (1f - state.rowing[hand]));
+            float free = Ease.smooth(state.strokes[1 - hand].rowing() * (1f - state.strokes[hand].rowing()));
             state.free[hand] = free;
             if (free < 1e-3f) {
                 state.resting[hand] = false;
@@ -238,8 +204,8 @@ public final class BoatRide implements InteractionProvider {
         float apart = TORSO * (Mth.sin(leanRight) - Mth.sin(leanLeft)) * Math.min(holdRight, holdLeft);
         float yaw = Mth.clamp((float) Math.asin(Mth.clamp(apart / (2f * HALF_SHOULDERS), -1f, 1f)), -TURN_LIMIT, TURN_LIMIT);
         // One hand rowing alone: its shoulder goes a little after it as it is driven out - the right one forward is -yRot.
-        yaw -= (state.out[0] * state.free[1] - state.out[1] * state.free[0]) * LONE_TURN;
-        float roll = (state.load[0] - state.load[1]) * HEEL;
+        yaw -= (state.strokes[0].out() * state.free[1] - state.strokes[1].out() * state.free[0]) * LONE_TURN;
+        float roll = (state.strokes[0].load() - state.strokes[1].load()) * HEEL;
         if (aim > 1e-3f) {
             // Over the cannon: forward from the waist, the chest square to it.
             pitch = Mth.lerp(aim, pitch, AIM_LEAN);
@@ -252,6 +218,27 @@ public final class BoatRide implements InteractionProvider {
 
         boolean held = Riders.hold(out, id(), TIMING, frame, right, left, MAX_REACH);
         context.decide(!held ? "out-of-reach" : aim > 0.5f ? "aim" : pulling ? "row" : "hold");
+    }
+
+    private static void dismount(State state, UUID player) {
+        state.riding = false;
+        TorsoLean.drop(player);
+        state.pitch.set(0);
+        state.yaw.set(0);
+        state.roll.set(0);
+        for (PaddleStroke stroke : state.strokes) stroke.clear();
+        state.seated = 0;
+        state.aim = 0;
+        state.breech.clear();
+    }
+
+    private static boolean sampleStroke(PaddleStroke stroke, Boat boat, IKFrame frame, int side, float partial,
+                                     float position, double dt) {
+        boolean active = boat.getPaddleState(side);
+        float middle = -Body.model(frame, handle(boat, side, 0f, 0.5f, partial)).z;
+        float far = -Body.model(frame, handle(boat, side, 0f, 1f, partial)).z;
+        stroke.update(active, dt, position, middle, far, boat.getRowingTime(side, partial));
+        return active;
     }
 
     /** What the stroke asks of the torso; {@code null} out of a boat. */

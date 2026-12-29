@@ -18,15 +18,15 @@ class MountGeometryTest {
 
     @Test
     void emptyAndDegenerateModelsHaveNoMeasure() {
-        assertNull(MountGeometry.measure(List.of()));
-        assertNull(MountGeometry.measure(List.of(new float[6])));
+        assertNull(MountGeometry.measure(List.of(), () -> fail("empty model")));
+        assertNull(MountGeometry.measure(List.of(new float[6]), () -> fail("degenerate model")));
     }
 
     @Test
     void largestBoxDefinesBarrelAndLowestSoleWinsEachQuarter() {
         var shape = MountGeometry.measure(List.of(
                 hoof(-2, 6, 23), hoof(3, -9, 22.5f), barrel(), hoof(3, 8, 24),
-                hoof(-3, 8, 24), hoof(-4, 9, 24), hoof(-3, -9, 24))).scaled(1.25f);
+                hoof(-3, 8, 24), hoof(-4, 9, 24), hoof(-3, -9, 24)), () -> 1.25);
         assertEquals(5f, shape.halfWidth());
         assertEquals(1.25f, shape.scale());
         assertEquals(24f, shape.ground());
@@ -44,7 +44,7 @@ class MountGeometryTest {
         var boxes = new ArrayList<float[]>();
         boxes.add(barrel());
         for (var leg : List.of(hoof(-3, 8, 24), hoof(3, 8, 24), hoof(-3, -9, 24))) {
-            assertNull(MountGeometry.measure(boxes).hooves());
+            assertNull(MountGeometry.measure(boxes, () -> 1).hooves());
             boxes.add(leg);
         }
         boxes.add(hoof(.49f, -9, 24));
@@ -52,8 +52,8 @@ class MountGeometryTest {
         boxes.add(new float[]{1, 21, -9, 9, 24, -8});
         boxes.add(new float[]{1, 21, -9, 3, 24, -1});
         boxes.add(new float[]{1, 22, -9, 3, 24, -8});
-        assertNull(MountGeometry.measure(boxes).hooves());
+        assertNull(MountGeometry.measure(boxes, () -> 1).hooves());
         boxes.add(new float[]{-3, 21, -9, 4, 24, -2});
-        assertArrayEquals(new float[]{.5f, -5.5f}, MountGeometry.measure(boxes).hooves()[3]);
+        assertArrayEquals(new float[]{.5f, -5.5f}, MountGeometry.measure(boxes, () -> 1).hooves()[3]);
     }
 }

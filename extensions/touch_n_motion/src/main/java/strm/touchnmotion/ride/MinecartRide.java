@@ -143,7 +143,7 @@ public final class MinecartRide implements InteractionProvider {
             state.spring.reset();
             state.face = state.floor = null;
             state.shoulderUp = 0;
-            state.held[0] = state.held[1] = null;
+            java.util.Arrays.fill(state.held, null);
             context.decide("off");
             return;
         }

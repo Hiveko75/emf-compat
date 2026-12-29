@@ -7,10 +7,8 @@ import com.alrex.parcool.client.animation.system.data.Transform;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -48,8 +46,6 @@ public final class ParCoolHandIK {
     public static final float ARM_REACH = 10f;
     /** The most a shoulder is raised to let a short arm reach, in pixels. */
     public static final float MAX_LIFT = 4f;
-    /** How far past the edge the hand lands on the top face, in blocks. */
-    private static final double ONTO_TOP = 0.22;
     /**
      * How far apart, in pixels, the hands go along the ledge when it is behind the player: reaching
      * straight back over the shoulders turns the arms inside out, and a wider grip eases that.
@@ -148,10 +144,6 @@ public final class ParCoolHandIK {
     /** Where each hand holds the ledge, in the world, by player and side; kept for climbing up. */
     private static final Map<String, Vec3> GRIPS = new HashMap<>();
 
-    /** How far from the shoulder a grip can be kept when the ledge under the shoulder runs out. */
-    private static final double HOLD_REACH = 1.0;
-    /** Directions a ledge is looked for from the shoulder, in degrees off the wall ParCool holds. */
-    private static final double[] SEARCH_TURNS = {0, 45, -45, 90, -90};
 
     /** How far through a reach each hand is, 0 planted to 1 mid-reach and back; for the pack. */
     public static float stepPhase(UUID uuid, boolean right) {
@@ -428,9 +420,9 @@ public final class ParCoolHandIK {
     private static Arms solve(AbstractClientPlayer player, @Nullable Vec3 wall, float catchOffset, float heldRaise,
                               boolean exactly, boolean remembered) {
         IKFrame frame = FRAMES.get(player.getUUID());
-        if (frame == null || wall == null) return new Arms(false, 0, 0, 0, 0, false, 0, 0, 0, 0, catchOffset, 0);
+        if (frame == null || wall == null) return combine(null, null, catchOffset, 0);
         Vec3 horizontal = new Vec3(wall.x, 0, wall.z);
-        if (horizontal.lengthSqr() < 1e-4) return new Arms(false, 0, 0, 0, 0, false, 0, 0, 0, 0, catchOffset, 0);
+        if (horizontal.lengthSqr() < 1e-4) return combine(null, null, catchOffset, 0);
         horizontal = horizontal.normalize();
 
         // The shoulders as the pack will draw them, moved with the body for the catch.
@@ -448,6 +440,10 @@ public final class ParCoolHandIK {
             right = aim(player, frame, shoulder(RIGHT_SHOULDER, catchOffset), horizontal, remembered);
             left = aim(player, frame, shoulder(LEFT_SHOULDER, catchOffset), horizontal, remembered);
         }
+        return combine(right, left, catchOffset, shortfall);
+    }
+
+    static Arms combine(@Nullable IKResult right, @Nullable IKResult left, float catchOffset, float shortfall) {
         return new Arms(right != null, right == null ? 0 : right.x(), right == null ? 0 : right.y(),
                 right == null ? 0 : right.reach(), right == null ? 0 : right.lift(),
                 left != null, left == null ? 0 : left.x(), left == null ? 0 : left.y(),
@@ -475,32 +471,10 @@ public final class ParCoolHandIK {
             Vector3f shoulderBlocks = frame.modelToWorld().transformPosition(new Vector3f(shoulder).div(16f));
             Vec3 shoulderWorld = new Vec3(shoulderBlocks.x, shoulderBlocks.y, shoulderBlocks.z).add(frame.camera());
 
-            // The wall face ahead of the shoulder; from a little lower too, for a shoulder above the edge.
-            // Rounding a corner the shoulder runs past the end of that face, so the faces to either
-            // side are tried after it: the hand reaches round onto the next one.
-            BlockHitResult top = null;
-            for (double turn : SEARCH_TURNS) {
-                Vec3 dir = wall.yRot((float) Math.toRadians(turn));
-                BlockHitResult face = clip(player, shoulderWorld, shoulderWorld.add(dir.scale(1.2)));
-                if (face.getType() == HitResult.Type.MISS) {
-                    Vec3 lower = shoulderWorld.add(0, -0.4, 0);
-                    face = clip(player, lower, lower.add(dir.scale(1.2)));
-                }
-                if (face.getType() == HitResult.Type.MISS) continue;
-                double depth = face.getLocation().subtract(shoulderWorld).dot(dir);
-                // Down onto the top of that block.
-                Vec3 above = shoulderWorld.add(dir.scale(depth + ONTO_TOP)).add(0, 1.0, 0);
-                BlockHitResult found = clip(player, above, above.add(0, -1.8, 0));
-                if (found.getType() != HitResult.Type.MISS && found.getDirection() == Direction.UP) {
-                    top = found;
-                    break;
-                }
-            }
-            if (top == null || top.getType() == HitResult.Type.MISS || top.getDirection() != Direction.UP) {
-                // No ledge near this shoulder at all: the hand keeps its grip while it can still reach it,
-                // rather than letting go.
-                grip = ParCoolLimbGait.heldGrip(key);
-                if (grip == null || grip.distanceTo(shoulderWorld) > HOLD_REACH) return null;
+            BlockHitResult top = LedgeSearch.top(player, shoulderWorld, wall, ParCoolHandIK::clip);
+            if (top == null) {
+                grip = LedgeSearch.retained(ParCoolLimbGait.heldGrip(key), shoulderWorld);
+                if (grip == null) return null;
             } else {
                 String otherKey = player.getUUID().toString() + (shoulder.x < 0 ? "L" : "R");
                 grip = ParCoolLimbGait.step(key, otherKey,

@@ -122,6 +122,14 @@ public final class ParCoolPackVariables {
     }
 
     public static void register() {
+        registerMovement();
+        registerVault();
+        registerHanging();
+        registerBar();
+        registerLimbTargets();
+    }
+
+    private static void registerMovement() {
         register("parcool_fast_run", "fast_run", "1 while ParCool's fast run is playing",
                 player -> isRunning(player, "parcool:fast_run") ? 1f : 0f);
         register("parcool_crawl", "crawl", "1 while ParCool's crawl is playing; reading it hands the crawl to the pack's own",
@@ -134,6 +142,9 @@ public final class ParCoolPackVariables {
                 player -> (Float) invoke(action(player, "CHARGE_JUMP"), "getChargeProgress", partialTick()));
         register("parcool_charge_jump", "charge", "1 while the jump out of a ParCool charge is playing",
                 player -> isRunning(player, "parcool:charge_jump") ? 1f : 0f);
+    }
+
+    private static void registerVault() {
         register("parcool_vault", "vault", "Progress through a ParCool vault, 0 to 1",
                 player -> {
                     Object vault = action(player, "VAULT");
@@ -147,6 +158,9 @@ public final class ParCoolPackVariables {
                     String name = type == null ? "FORWARD" : ((Enum<?>) type).name();
                     return name.equals("LEFT") ? -1f : name.equals("RIGHT") ? 1f : 0f;
                 });
+    }
+
+    private static void registerHanging() {
         register("parcool_hang", "hang", "1 while hanging from a ledge",
                 player -> doing(action(player, "HANG_ON")) ? 1f : 0f);
         register("parcool_hang_wall", "hang", "1 while hanging with the feet against the wall",
@@ -188,6 +202,9 @@ public final class ParCoolPackVariables {
                 player -> doing(action(player, "HANG_ON")) ? ParCoolHandIK.stepPhase(player.getUUID(), true) : 0f);
         register("parcool_larm_reach", "hang", "Shuffling along a ledge: 0 while the left hand holds, rising to 1 mid-reach to its next grip",
                 player -> doing(action(player, "HANG_ON")) ? ParCoolHandIK.stepPhase(player.getUUID(), false) : 0f);
+    }
+
+    private static void registerBar() {
         register("parcool_bar", "bar", "1 while hanging under a bar (ParCool's hang down); ParCool still swings and turns the body",
                 player -> doing(action(player, "HANG_DOWN")) ? 1f : 0f);
         register("parcool_bar_swing", "bar", "How far the body has swung under the bar, radians; ParCool turns the body by it",
@@ -210,6 +227,9 @@ public final class ParCoolPackVariables {
                 player -> doing(action(player, "HANG_DOWN")) ? ParCoolHandIK.barPhase(player.getUUID(), true) : 0f);
         register("parcool_larm_bar_reach", "bar", "Moving along the bar: 0 while the left hand holds, 0.3 let go and hanging, 1 at its next grip",
                 player -> doing(action(player, "HANG_DOWN")) ? ParCoolHandIK.barPhase(player.getUUID(), false) : 0f);
+    }
+
+    private static void registerLimbTargets() {
         register("parcool_rleg_ik", "hang", "1 while hanging with wall below for the right foot to stand on, else 0",
                 player -> legs(player).rightValid() ? 1f : 0f);
         register("parcool_rleg_ik_rx", "hang", "Right leg x rotation that sets the foot on the wall, radians", player -> legs(player).rightX());

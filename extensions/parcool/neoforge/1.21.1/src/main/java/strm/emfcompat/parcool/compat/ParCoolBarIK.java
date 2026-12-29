@@ -27,20 +27,14 @@ final class ParCoolBarIK {
     private static final double BAR_HANDS_WIDER = 0.2;
     private static final Vec3 UP = new Vec3(0, 1, 0);
 
-    private static final double RELEASE_AFTER = 0.45;
-    private static final double SWING_OVER = 0.55;
-    private static final double REGRIP_AHEAD = 0.4;
-    private static final double BACK_TO_GRIP = 0.12;
-    private static final float DROP_SECONDS = 0.25f;
     private static final float SWING_FOLLOW_SECONDS = 0.07f;
     private static final float ARM_FOLLOW_SECONDS = 0.1f;
-    private static final float HANGING_X = -0.15f;
 
     private static final Map<UUID, ParCoolHandIK.BarArms> SOLVED = new HashMap<>();
     private static final Map<UUID, Long> SOLVED_AT = new HashMap<>();
     private static final Map<UUID, Float> BODY_RAISE = new HashMap<>();
     private static final Map<UUID, Long> BODY_RAISE_AT = new HashMap<>();
-    private static final Map<String, Swing> SWINGS = new HashMap<>();
+    private static final Map<String, BarSwing> SWINGS = new HashMap<>();
     private static final Map<String, ArmTrack> ARM_TRACKS = new HashMap<>();
 
     private ParCoolBarIK() {
@@ -94,8 +88,8 @@ final class ParCoolBarIK {
     }
 
     static float phase(UUID uuid, boolean right) {
-        Swing swing = SWINGS.get(uuid.toString() + (right ? "R" : "L"));
-        return swing != null ? swing.phase
+        BarSwing swing = SWINGS.get(uuid.toString() + (right ? "R" : "L"));
+        return swing != null ? swing.phase()
                 : ParCoolLimbGait.phase(uuid.toString() + (right ? "R" : "L"));
     }
 
@@ -114,59 +108,17 @@ final class ParCoolBarIK {
     @Nullable
     private static float[] brachiateHand(IKFrame frame, Vector3f shoulder, Vec3 center, Vec3 axis,
                                          String key, String otherKey, long now) {
-        Vec3 shoulderAt = frame.jointWorld(shoulder);
-        double base = center.dot(axis);
-        double along = shoulderAt.dot(axis);
-        Vec3 under = center.add(axis.scale(along - base));
-        Swing swing = SWINGS.computeIfAbsent(key, ignored -> new Swing());
-        if (swing.grip == null || Math.abs(swing.grip.y - under.y) > 0.25) {
-            swing.grip = under;
-            swing.released = false;
-        }
-        Swing other = SWINGS.get(otherKey);
-
-        if (!swing.released) {
-            double past = along - swing.grip.dot(axis);
-            if (Math.abs(past) > RELEASE_AFTER && (other == null || !other.released)) {
-                ArmTrack track = ARM_TRACKS.get(key);
-                swing.released = true;
-                swing.way = past > 0 ? 1 : -1;
-                swing.releasedAt = along;
-                swing.releasedNanos = now;
-                swing.fromX = track == null ? HANGING_X : track.x;
-                swing.fromZ = track == null ? 0f : track.z;
-            }
-        }
-        if (swing.released) {
-            double moved = (along - swing.releasedAt) * swing.way;
-            if (moved < -BACK_TO_GRIP) {
-                swing.released = false;
-            } else if (moved >= SWING_OVER) {
-                swing.grip = center.add(axis.scale(along - base + swing.way * REGRIP_AHEAD));
-                swing.released = false;
-            }
-        }
-        if (!swing.released) {
-            swing.phase = 0f;
-            float[] aimed = pointArm(frame, shoulder, swing.grip);
-            return aimed == null ? null : smoothArm(key, aimed, true, now);
-        }
-
-        double moved = (along - swing.releasedAt) * swing.way;
-        float forward = smoothStep((float) Math.max(0, Math.min(1, moved / SWING_OVER)));
-        float drop = smoothStep(Math.min(1f, (now - swing.releasedNanos) / 1e9f / DROP_SECONDS));
-        swing.phase = 0.3f + 0.7f * forward;
-
-        Vec3 nextGrip = center.add(axis.scale(along - base + swing.way * REGRIP_AHEAD));
-        float[] next = pointArm(frame, shoulder, nextGrip);
+        BarSwing swing = SWINGS.computeIfAbsent(key, ignored -> new BarSwing());
+        ArmTrack previous = ARM_TRACKS.get(key);
+        Vec3 grip = swing.advance(center, axis, frame.jointWorld(shoulder).dot(axis), SWINGS.get(otherKey),
+                now, previous == null ? BarSwing.HANGING_X : previous.x, previous == null ? 0f : previous.z);
+        float[] next = pointArm(frame, shoulder, grip);
         if (next == null) return null;
+        if (!swing.released()) return smoothArm(key, next, true, now);
+
         IKMath.Angles nextAngles = IKMath.anglesXZ(IKMath.directionXY(next[0], next[1]));
-        float fromX = near(swing.fromX, HANGING_X);
-        float toX = near(nextAngles.x(), HANGING_X);
-        float hangX = fromX + (HANGING_X - fromX) * drop;
-        float hangZ = swing.fromZ * (1f - drop);
-        float x = hangX + (toX - hangX) * forward;
-        float z = hangZ + (nextAngles.secondary() - hangZ) * forward;
+        float x = swing.angleX(nextAngles.x());
+        float z = swing.angleZ(nextAngles.secondary());
 
         ArmTrack track = ARM_TRACKS.computeIfAbsent(key, ignored -> new ArmTrack());
         if (track.nanos == 0 || now - track.nanos > 250_000_000L) {
@@ -180,16 +132,6 @@ final class ParCoolBarIK {
         track.direction = IKMath.directionXZ(track.x, track.z);
         track.nanos = now;
         return new float[]{track.x, 0f, next[2], 0f, 0f, track.z};
-    }
-
-    private static float smoothStep(float value) {
-        return value * value * (3f - 2f * value);
-    }
-
-    private static float near(float angle, float reference) {
-        while (angle - reference > Math.PI) angle -= (float) (2 * Math.PI);
-        while (angle - reference < -Math.PI) angle += (float) (2 * Math.PI);
-        return angle;
     }
 
     @Nullable
@@ -242,17 +184,6 @@ final class ParCoolBarIK {
         return new Vec3(pos.getX() + (box.minX + box.maxX) / 2,
                 pos.getY() + (box.minY + box.maxY) / 2,
                 pos.getZ() + (box.minZ + box.maxZ) / 2);
-    }
-
-    private static final class Swing {
-        Vec3 grip;
-        boolean released;
-        int way;
-        double releasedAt;
-        long releasedNanos;
-        float fromX;
-        float fromZ;
-        float phase;
     }
 
     private static final class ArmTrack {

@@ -90,9 +90,6 @@ public final class FootGrounding {
     private static final float[][] REACH_WAYS = {{0f, -1f}, {-0.707f, -0.707f}, {-1f, 0f}};
     /** A rise lower than this, model pixels (farmland against grass is ~1), is not worth a foot. */
     private static final float REACH_MIN_RISE = 3f;
-    /** The other foot takes the step over only this long after one went up, and when nearer by this much, model pixels. */
-    private static final long REACH_HOLD_NANOS = 1_500_000_000L;
-    private static final float REACH_KEEP = 1.5f;
     /** Standing still the ground does not change: the step is looked for this often, not every frame. */
     private static final long REACH_EVERY_NANOS = 250_000_000L;
 
@@ -146,9 +143,9 @@ public final class FootGrounding {
         final float[] rightReach = new float[2], leftReach = new float[2];
         /** The last step looked for standing still, and when; the same spot keeps it. */
         Reach reachFound;
-        long reachAt, reachChosenAt;
+        long reachAt;
         /** The foot last put up on a step, standing: true right, null none. */
-        Boolean reachFoot;
+        final StepChoice stepChoice = new StepChoice();
         /** Where the model stood and faced at the last step search - on its craft's deck when on one. */
         Vec3 reachAtPosition, reachFacing;
         float reachYaw;
@@ -288,7 +285,7 @@ public final class FootGrounding {
                         && (deck == null ? player.yBodyRot == state.reachYaw
                             : state.reachFacing != null && facing.dot(state.reachFacing) > 0.99999);
                 if (!same) {
-                    state.reachFound = keep(state, reach(player, frame, rawRight, rawLeft, true),
+                    state.reachFound = state.stepChoice.keep(reach(player, frame, rawRight, rawLeft, true),
                             reach(player, frame, rawRight, rawLeft, false), now);
                     state.reachAt = now;
                     state.reachAtPosition = at;
@@ -321,7 +318,8 @@ public final class FootGrounding {
             t.lower = -body;
             t.plantRight = Math.min(MAX_STEP, lidRight - body);
             t.plantLeft = Math.min(MAX_STEP, lidLeft - body);
-            t.reachRight[0] = t.reachRight[1] = t.reachLeft[0] = t.reachLeft[1] = 0f;
+            java.util.Arrays.fill(t.reachLeft, 0f);
+            java.util.Arrays.fill(t.reachRight, 0f);
             t.decided = "lid";
             t.striding = false;
         }
@@ -413,35 +411,47 @@ public final class FootGrounding {
     }
 
     /** A foot reaching for a step: which, how the leg turns, the step's floor (model pixels) and how far it reaches. */
-    private record Reach(boolean right, float pitch, float roll, float floor, float distance) {
+    record Reach(boolean right, float pitch, float roll, float floor, float distance) {
     }
 
-    /**
-     * Which foot goes up: the one already up keeps the step while it can still reach it, and the
-     * other takes over only when clearly nearer and not before {@link #REACH_HOLD_NANOS} - else a
-     * player settling on the spot put one foot up, then the other at once, and ended with both up.
-     */
-    private static Reach keep(State state, Reach right, Reach left, long now) {
-        Boolean was = state.reachFoot;
-        boolean held = was != null && now - state.reachChosenAt < REACH_HOLD_NANOS;
-        Reach mine = was == null ? null : was ? right : left;
-        Reach other = was == null ? null : was ? left : right;
-        Reach pick;
-        if (mine != null) {
-            boolean switchOver = !held && other != null && other.distance < mine.distance - REACH_KEEP;
-            pick = switchOver ? other : mine;
-        } else if (held) {
-            // The foot that went up has just lost the step: the other one waits all the same.
-            pick = null;
-        } else {
-            pick = right == null ? left : left == null ? right : right.distance <= left.distance ? right : left;
+    /** Keep a foot on its step until the other is clearly nearer, even after a brief missed probe. */
+    static final class StepChoice {
+        private static final long HOLD_NANOS = 1_500_000_000L;
+        private static final float MARGIN = 1.5f;
+        private Boolean chosen;
+        private long chosenAt;
+
+        void clear() {
+            chosen = null;
+            chosenAt = 0;
         }
-        if (pick != null && (was == null || pick.right != was)) {
-            state.reachFoot = pick.right;
-            state.reachChosenAt = now;
+
+        Reach keep(Reach right, Reach left, long now) {
+            boolean held = chosen != null && now - chosenAt < HOLD_NANOS;
+            Reach pick = choose(right, left, held);
+            if (pick == null) {
+                if (!held) chosen = null;
+            } else if (chosen == null || pick.right != chosen) {
+                chosen = pick.right;
+                chosenAt = now;
+            }
+            return pick;
         }
-        if (pick == null && !held) state.reachFoot = null;
-        return pick;
+
+        private Reach choose(Reach right, Reach left, boolean held) {
+            if (chosen == null) return nearest(right, left);
+            Reach mine = chosen ? right : left;
+            if (mine == null) return held ? null : nearest(right, left);
+            Reach other = chosen ? left : right;
+            if (!held && other != null && other.distance < mine.distance - MARGIN) return other;
+            return mine;
+        }
+
+        private static Reach nearest(Reach right, Reach left) {
+            if (right == null) return left;
+            if (left == null || right.distance <= left.distance) return right;
+            return left;
+        }
     }
 
     /**
@@ -616,8 +626,8 @@ public final class FootGrounding {
         state.walking = false;
         state.support = 0.5f;
         state.reachFound = null;
-        state.reachFoot = null;
-        state.reachAt = state.reachChosenAt = 0;
+        state.stepChoice.clear();
+        state.reachAt = 0;
     }
 
     /** Where the bottom of the leg is across the ground, model pixels from the hip. */

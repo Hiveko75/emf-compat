@@ -99,7 +99,7 @@ public final class BoatPassenger implements InteractionProvider {
             }
             state.riding = false;
             state.weight += -state.weight * Smoothing.follow(dt, 0.15);
-            state.laid[0] = state.laid[1] = false;
+            java.util.Arrays.fill(state.laid, false);
             state.pitch.set(0);
             context.decide("off");
             return;

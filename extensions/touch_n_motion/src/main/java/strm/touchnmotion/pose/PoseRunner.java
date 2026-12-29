@@ -47,8 +47,7 @@ public final class PoseRunner {
     private boolean keeps;
     /** The fit of the torso and the pelvis that brings the hand on to its point, and the hand and point it was last made for. */
     private final LowReach.State fit = new LowReach.State();
-    private final Vector3f fitAt = new Vector3f();
-    private boolean fitRight = true;
+    private final ReachTarget reachTarget = new ReachTarget();
     /** The feet's steps to the stance and home. */
     public final BraceSteps.State stance = new BraceSteps.State();
 
@@ -181,8 +180,8 @@ public final class PoseRunner {
      */
     public void support(BodyPose pose, AbstractClientPlayer player, IKFrame frame, Function<String, ModelPart> parts,
                         boolean playing, boolean enabled, boolean stanceOn, float shown, float twist, Logger log, String id) {
-        boolean apart = stanceOn && playing && pose.apart && pose.rightFoot != null && pose.leftFoot != null;
-        float held = apart ? shown : playing && enabled && !stance.resting() ? 1 : shown;
+        boolean apart = ReachTarget.usesStance(pose, playing, stanceOn);
+        float held = ReachTarget.stanceWeight(apart, playing, enabled, stance.resting(), shown);
         if (!(held < .05f && stance.resting()))
             BraceSteps.apply(stance, player, frame, parts, apart ? pose.rightFoot : HOME, apart ? pose.leftFoot : HOME, held, twist, log, id);
         if (!playing || shown < 1e-3f) return;
@@ -208,30 +207,13 @@ public final class PoseRunner {
      * @param fits  whether the torso may be fitted now: the motion shows, the option is on, the player stands
      */
     public void reach(BodyPose pose, Function<String, ModelPart> parts, boolean fits, float shown) {
-        float weight = 0;
-        Vector3f other = null;
-        if (fits && !pose.onBody) {
-            float r = pose.rightAt == null ? 0 : Math.min(1, pose.rightReach), l = pose.leftAt == null ? 0 : Math.min(1, pose.leftReach);
-            // The hand further out leads; it gives the lead up only to one clearly further.
-            if (fitRight ? l > r + .15f : r > l + .15f) fitRight = !fitRight;
-            Vector3f at = fitRight ? pose.rightAt : pose.leftAt, second = fitRight ? pose.leftAt : pose.rightAt;
-            if (pose.fitAt != null) {
-                fitRight = pose.fitRight;
-                fitAt.set(pose.fitAt);
-                weight = shown * Ease.unit(pose.fitWeight);
-            } else if (at != null) {
-                fitAt.set(at);
-                weight = shown * Ease.smooth((Math.max(r, l) - .5f) / .5f);
-                if (second != null && Math.min(r, l) > .6f) other = second;
-            }
-        }
-        if (fits && pose.fitAt != null) other = pose.fitOther;
+        float weight = reachTarget.select(pose, fits, shown);
         if (weight < 1e-3f && !fit.active()) return;
         // A moderate lean after the hand and no more: a thing further off is held out to, not lunged at.
         fit.angleLimit = pose.fitAngle;
         fit.followSeconds = pose.fitSeconds;
         fit.weightForward = pose.fitForward;
-        LowReach.apply(parts, fitRight, fitAt, other, weight, fit);
+        LowReach.apply(parts, reachTarget.right(), reachTarget.point(), reachTarget.other(), weight, fit);
     }
 
     /**
