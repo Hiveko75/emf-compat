@@ -1,5 +1,7 @@
 package strm.touchnmotion.gesture;
 
+import strm.touchnmotion.compat.ModBinding;
+
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -13,7 +15,6 @@ import strm.touchnmotion.interaction.InteractionContext;
 import strm.emfcompat.core.ConfigRegistry;
 import strm.emfcompat.core.EMFCompatConfig;
 
-import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Map;
 import strm.touchnmotion.interaction.Ease;
@@ -39,6 +40,7 @@ public final class ArmorDon extends Gesture {
     /** Seen for this long before a change counts: equipment arriving with the player is not put on. */
     private static final long SETTLE_NANOS = 1_000_000_000L;
     private static final long CURIOS_EVERY_NANOS = 500_000_000L;
+    private static final long ROOM_EVERY_NANOS = 200_000_000L;
 
     /** Where a Curios slot is worn, by the slot's own id - never guessed from the item. */
     private static final Map<String, Integer> CURIOS = Map.of("head", HEAD, "necklace", NECK, "charm", NECK,
@@ -114,38 +116,17 @@ public final class ArmorDon extends Gesture {
         }
     }
 
-    private static boolean curiosMissing;
-    private static Method inventoryOf, curiosOf, stacksOf, slotsOf, stackIn;
+    private static volatile boolean curiosMissing;
+    private static final ModBinding<CuriosAccess> ACCESS = new ModBinding<>(() -> new CuriosAccess(LivingEntity.class));
 
     /** Reads what Curios has this player wearing, slot id by slot id, and queues what is new. */
     private static void curios(AbstractClientPlayer player, Worn worn, boolean queue) {
         if (curiosMissing) return;
         try {
-            if (inventoryOf == null) {
-                Class<?> api = Class.forName("top.theillusivec4.curios.api.CuriosApi");
-                inventoryOf = api.getMethod("getCuriosInventory", LivingEntity.class);
-                curiosOf = Class.forName("top.theillusivec4.curios.api.type.capability.ICuriosItemHandler").getMethod("getCurios");
-                stacksOf = Class.forName("top.theillusivec4.curios.api.type.inventory.ICurioStacksHandler").getMethod("getStacks");
-                Class<?> items = Class.forName("net.neoforged.neoforge.items.IItemHandler");
-                slotsOf = items.getMethod("getSlots");
-                stackIn = items.getMethod("getStackInSlot", int.class);
-            }
-            Object inventory = ((java.util.Optional<?>) inventoryOf.invoke(null, player)).orElse(null);
-            if (inventory == null) return;
-            for (Map.Entry<?, ?> slot : ((Map<?, ?>) curiosOf.invoke(inventory)).entrySet()) {
-                String id = String.valueOf(slot.getKey());
-                Object stacks = stacksOf.invoke(slot.getValue());
-                java.util.List<String> now = new java.util.ArrayList<>();
-                int count = (int) slotsOf.invoke(stacks);
-                for (int i = 0; i < count; i++) {
-                    ItemStack stack = (ItemStack) stackIn.invoke(stacks, i);
-                    now.add(stack.isEmpty() ? "-" : stack.getItem().toString());
-                }
-                java.util.List<String> was = worn.curios.put(id, now);
-                Integer place = CURIOS.get(id);
-                // New in the slot, and something rather than nothing: taking one off is not putting one on.
-                if (queue && place != null && GestureMath.equipped(was == null ? java.util.List.of() : was, now)) worn.queued |= 1 << place;
-            }
+            worn.queued |= ACCESS.get().changes(player, worn.curios, CURIOS, queue, item -> {
+                ItemStack stack = (ItemStack) item;
+                return stack.isEmpty() ? "-" : stack.getItem().toString();
+            });
         } catch (ClassNotFoundException | NoSuchMethodException | LinkageError missing) {
             curiosMissing = true;
         } catch (ReflectiveOperationException | RuntimeException failed) {
@@ -165,8 +146,6 @@ public final class ArmorDon extends Gesture {
         }
         return worn.room;
     }
-
-    private static final long ROOM_EVERY_NANOS = 200_000_000L;
 
     private static boolean legRoom(AbstractClientPlayer player, boolean right) {
         double yaw = Math.toRadians(player.yBodyRot);

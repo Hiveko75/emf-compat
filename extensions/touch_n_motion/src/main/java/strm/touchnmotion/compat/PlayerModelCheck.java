@@ -9,9 +9,6 @@ import org.slf4j.LoggerFactory;
 import strm.touchnmotion.DebugLog;
 import traben.entity_model_features.EMFAnimationApi;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
-import java.util.Collection;
 
 /**
  * This mod only works while EMF animates the player's model, and when it does not, nothing says
@@ -30,13 +27,12 @@ import java.util.Collection;
 public final class PlayerModelCheck {
     private static final Logger LOGGER = LoggerFactory.getLogger("TouchNMotion");
     private static final int EVERY_TICKS = 100;
-    private static final String[] PLAYER_MODELS = {"player", "player_slim"};
 
     private static int ticks;
     private static String said;
-    private static Method config, getConfig;
-    private static Field disabled;
-    private static boolean settingsUnreadable;
+    private static final ModBinding<PlayerApis.Models> MODELS =
+            new ModBinding<>(() -> new PlayerApis.Models(Class.forName("traben.entity_model_features.EMF")));
+    private static volatile boolean settingsUnreadable;
 
     private PlayerModelCheck() {
     }
@@ -91,17 +87,8 @@ public final class PlayerModelCheck {
     private static String switchedOff() {
         if (settingsUnreadable) return null;
         try {
-            if (disabled == null) {
-                config = Class.forName("traben.entity_model_features.EMF").getMethod("config");
-                Object handler = config.invoke(null);
-                getConfig = handler.getClass().getMethod("getConfig");
-                disabled = getConfig.invoke(handler).getClass().getField("modelsNamesDisabled");
-            }
-            Object names = disabled.get(getConfig.invoke(config.invoke(null)));
-            if (!(names instanceof Collection<?> collection)) return null;
-            for (String model : PLAYER_MODELS) if (collection.contains(model)) return model;
-            return null;
-        } catch (Throwable t) {
+            return MODELS.get().switchedOff();
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
             settingsUnreadable = true;
             return null;
         }

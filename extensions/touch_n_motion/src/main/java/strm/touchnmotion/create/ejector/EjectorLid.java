@@ -1,7 +1,6 @@
 package strm.touchnmotion.create.ejector;
 
 import strm.touchnmotion.blockuse.ModFailures;
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
@@ -10,7 +9,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import strm.touchnmotion.blockuse.ModAccess;
 
 import java.lang.reflect.Method;
 import strm.touchnmotion.blockuse.ModBlock;
@@ -32,7 +30,8 @@ public final class EjectorLid {
     private static final double PLATE_FROM = 0.25 / 16, PLATE_TO = 14.25 / 16;
     private static final double OPEN = Math.toRadians(70);
 
-    private static Method progress;
+    private static final ClassValue<Method> PROGRESS = strm.touchnmotion.compat.ModBinding.perType(
+            type -> type.getMethod("getLidProgress", float.class));
     private static final ModFailures FAILURES = new ModFailures("read the ejector's lid");
 
     private EjectorLid() {
@@ -77,7 +76,7 @@ public final class EjectorLid {
         Object entity = level.getBlockEntity(pos);
         if (entity == null) return 0;
         try {
-            if (progress == null) progress = entity.getClass().getMethod("getLidProgress", float.class);
+            Method progress = PROGRESS.get(entity.getClass());
             return (float) progress.invoke(entity, strm.touchnmotion.platform.Platform.partialTick(false));
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             FAILURES.failed(e);

@@ -47,9 +47,6 @@ public final class CrouchNormalizer {
      */
     public static final String KEY_ENABLED = "core.crouchFix";
 
-    /** Reused by {@link #normalise}; see the note there. */
-    private static final Matrix4f DELTA = new Matrix4f();
-
     /** Longer than the libraries' sneak fade-out, with room to spare. */
     private static final long LINGER_NANOS = 350_000_000L;
 
@@ -101,15 +98,7 @@ public final class CrouchNormalizer {
      * applied in between.</p>
      */
     public static void normalise(Matrix4f before, Matrix4f pose, Mode mode) {
-        // Scratch, not a new matrix: this runs per crouching player per frame, on the render
-        // thread only, and the value never outlives the call.
-        Matrix4f delta = DELTA.set(before).invert().mul(pose);
-        float dy = delta.m31();
-        if (dy == 0f || (mode == Mode.DOWNWARD_ONLY && dy > 0f)) {
-            return;
-        }
-        delta.m31(0f);
-        pose.set(before).mul(delta);
+        CrouchCapture.normalise(before, pose, mode);
     }
 
     /** Drops state for players no longer in the level. Called by the core cleanup. */

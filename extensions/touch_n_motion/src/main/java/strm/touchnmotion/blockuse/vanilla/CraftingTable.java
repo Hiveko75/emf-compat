@@ -15,8 +15,6 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.Arrays;
 import strm.touchnmotion.blockuse.*;
 
@@ -51,9 +49,8 @@ public final class CraftingTable implements BlockTarget {
         }
     }
 
-    private static Method controller;
-    private static Field angle;
-    private static boolean looked;
+    private static final ModAccess CONTROLLER = new ModAccess("getAnimationController");
+    private static final ModAccess ANGLE = new ModAccess("currentAngle");
 
     @Override
     public boolean matches(BlockState block) {
@@ -124,16 +121,7 @@ public final class CraftingTable implements BlockTarget {
         Minecraft mc = Minecraft.getInstance();
         BlockEntity entity = mc.level == null ? null : mc.level.getBlockEntity(pos);
         if (entity != null && entity.getClass().getName().startsWith("fuzs.visualworkbench")) {
-            try {
-                if (!looked) {
-                    looked = true;
-                    controller = entity.getClass().getMethod("getAnimationController");
-                    angle = controller.getReturnType().getField("currentAngle");
-                }
-                if (angle != null) return angle.getFloat(controller.invoke(entity));
-            } catch (ReflectiveOperationException ignored) {
-                angle = null;
-            }
+            if (ANGLE.read(CONTROLLER.read(entity)) instanceof Number angle) return angle.floatValue();
         }
         if (mc.player == null) return 0f;
         Vec3 centre = Vec3.atCenterOf(pos);

@@ -19,46 +19,63 @@ public final class ShadowPass {
     private ShadowPass() {
     }
 
-    private static final String[] PACKAGES = {"net.irisshaders.iris", "net.coderbot.iris"};
-    private static MethodHandle drawing, view;
-    private static boolean looked;
+    @FunctionalInterface
+    interface Classes {
+        Class<?> find(String name) throws ClassNotFoundException;
+    }
+
+    private static final class Holder {
+        static final ShadowPass SHADERS = resolve(Class::forName);
+    }
+
+    private volatile MethodHandle drawing;
+    private volatile MethodHandle view;
 
     /** Whether the shadows are being drawn right now. */
     public static boolean drawing() {
-        look();
-        if (drawing == null) return false;
+        return Holder.SHADERS.isDrawing();
+    }
+
+    /** The view the shadows are drawn from, or null when unavailable. */
+    public static Matrix4f view() {
+        return Holder.SHADERS.matrix();
+    }
+
+    boolean isDrawing() {
+        MethodHandle state = drawing;
+        if (state == null) return false;
         try {
-            return (boolean) drawing.invokeExact();
+            return (boolean) state.invokeExact();
         } catch (Throwable failure) {
             drawing = null;
             return false;
         }
     }
 
-    /** The view the shadows are drawn from, under everything on an entity's stack; {@code null} when it cannot be had. */
-    public static Matrix4f view() {
-        if (view == null) return null;
+    Matrix4f matrix() {
+        MethodHandle getter = view;
+        if (getter == null) return null;
         try {
-            return (Matrix4f) view.invokeExact();
+            return (Matrix4f) getter.invokeExact();
         } catch (Throwable failure) {
             view = null;
             return null;
         }
     }
 
-    private static void look() {
-        if (looked) return;
-        looked = true;
+    static ShadowPass resolve(Classes classes) {
+        ShadowPass result = new ShadowPass();
         MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-        for (String name : PACKAGES) {
+        for (String prefix : java.util.List.of("net.irisshaders.iris", "net.coderbot.iris")) {
             try {
-                drawing = lookup.findStatic(Class.forName(name + ".shadows.ShadowRenderingState"),
+                result.drawing = lookup.findStatic(classes.find(prefix + ".shadows.ShadowRenderingState"),
                         "areShadowsCurrentlyBeingRendered", MethodType.methodType(boolean.class));
-                view = lookup.findStaticGetter(Class.forName(name + ".shadows.ShadowRenderer"), "MODELVIEW", Matrix4f.class);
-                return;
-            } catch (ReflectiveOperationException | LinkageError absent) {
-                // no shader mod, or this one is under the other name
+                result.view = lookup.findStaticGetter(classes.find(prefix + ".shadows.ShadowRenderer"), "MODELVIEW", Matrix4f.class);
+                break;
+            } catch (ReflectiveOperationException | LinkageError | SecurityException absent) {
+                // A missing model-view matrix does not prevent detection of a shadow pass.
             }
         }
+        return result;
     }
 }

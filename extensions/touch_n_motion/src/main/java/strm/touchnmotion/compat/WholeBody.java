@@ -34,9 +34,12 @@ public final class WholeBody {
 
     private static final strm.touchnmotion.blockuse.ModFailures SEAT =
             new strm.touchnmotion.blockuse.ModFailures("Take a Seat");
-    private static java.lang.reflect.Method layer, active;
-    private static Object sitLayer;
-    private static boolean looked;
+    private static final class Seating {
+        static final PlayerApis.Seat API = strm.touchnmotion.platform.Platform.isModLoaded("takeaseat")
+                ? ModBinding.optional(() -> new PlayerApis.Seat(Class.forName("com.takeaseat.client.TakeASeatClient"),
+                Class.forName("com.zigythebird.playeranim.api.PlayerAnimationAccess"),
+                AbstractClientPlayer.class, net.minecraft.resources.ResourceLocation.class)) : null;
+    }
 
     /**
      * Sat down with Take a Seat: its pose is put back over the whole body but the head after the
@@ -46,20 +49,7 @@ public final class WholeBody {
     public static boolean seated(AbstractClientPlayer player) {
         if (SEAT.off()) return false;
         try {
-            if (!looked) {
-                looked = true;
-                if (!strm.touchnmotion.platform.Platform.isModLoaded("takeaseat")) return false;
-                sitLayer = Class.forName("com.takeaseat.client.TakeASeatClient").getField("SIT_LAYER").get(null);
-                layer = Class.forName("com.zigythebird.playeranim.api.PlayerAnimationAccess")
-                        .getMethod("getPlayerAnimationLayer", AbstractClientPlayer.class, net.minecraft.resources.ResourceLocation.class);
-                active = layer.getReturnType().getMethod("isActive");
-            }
-            if (active == null) return false;
-            Object animation = layer.invoke(null, player, sitLayer);
-            return animation != null && (Boolean) active.invoke(animation);
-        } catch (ClassNotFoundException | NoSuchMethodException | NoSuchFieldException e) {
-            active = null;
-            return false;
+            return Seating.API != null && Seating.API.seated(player);
         } catch (Throwable t) {
             SEAT.failed(t);
             return false;

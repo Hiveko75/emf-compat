@@ -1,5 +1,7 @@
 package strm.touchnmotion.blockuse.aeronautics;
 
+import strm.touchnmotion.compat.SimControls;
+
 import it.unimi.dsi.fastutil.ints.Int2IntMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -11,7 +13,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.BlockHitResult;
 
-import java.lang.reflect.Field;
 import java.util.List;
 import strm.touchnmotion.blockuse.*;
 import strm.touchnmotion.interaction.Body;
@@ -46,9 +47,9 @@ public final class Typewriter implements BlockTarget {
     private static final double PRESSED = 2.25;
     private static final int FAR_ROW = 6, NEAR_ROW = 7, KEYS = 14;
 
-    private static Int2IntMap preset;
-    private static java.lang.reflect.Method ownPressed;
-    private static boolean looked;
+    private static final class Native {
+        static final SimControls.Typing INPUT = new SimControls.Typing(HANDLER);
+    }
 
     @Override
     public boolean matches(BlockState block) {
@@ -138,28 +139,12 @@ public final class Typewriter implements BlockTarget {
             if (each instanceof Integer k) result = Math.max(0, Math.min(KEYS - 1, k));
         return result;
     }
-    private static Field activeField;
-    private static Class<?> activeHandler;
-    private static java.lang.reflect.Method activeMode;
-    private static boolean activeAbsent;
 
     public static BlockPos activePosition(AbstractClientPlayer player) {
         if (player != Minecraft.getInstance().player) return strm.touchnmotion.net.Inputs.typing(player);
-        try {
-            // Asked every frame of our own player: the class and the method are found once.
-            if (activeAbsent) return null;
-            if (activeMode == null) {
-                try { activeHandler = Class.forName(HANDLER); activeMode = activeHandler.getMethod("getMode"); }
-                catch (ReflectiveOperationException | LinkageError missing) { activeAbsent = true; return null; }
-            }
-            Class<?> handler = activeHandler;
-            if (!"ACTIVE".equals(String.valueOf(activeMode.invoke(null)))) return null;
-            if (activeField == null) { activeField = handler.getDeclaredField("TYPEWRITER"); activeField.setAccessible(true); }
-            Object reference = activeField.get(null);
-            Object value = reference instanceof java.lang.ref.Reference<?> ref ? ref.get() : null;
-            if (value instanceof net.minecraft.world.level.block.entity.BlockEntity be && !be.isRemoved() && be.getLevel() == player.level())
-                return be.getBlockPos();
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {}
+        Object value = Native.INPUT.current();
+        if (value instanceof net.minecraft.world.level.block.entity.BlockEntity be && !be.isRemoved() && be.getLevel() == player.level())
+            return be.getBlockPos();
         return null;
     }
 
@@ -184,26 +169,13 @@ public final class Typewriter implements BlockTarget {
 
     /** The drawn keys our own player holds down ({@code LinkedTypewriterInteractionHandler.getPressedKeys}). */
     private static Object ownHeld() {
-        try {
-            if (ownPressed == null) ownPressed = Class.forName(HANDLER).getMethod("getPressedKeys");
-            return ownPressed.invoke(null);
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-            return null;
-        }
+        return Native.INPUT.pressed();
     }
 
     /** Which drawn key a key code is, as the mod's client decides it. */
     private static int index(int code) {
-        if (!looked) {
-            looked = true;
-            try {
-                Field field = Class.forName(HANDLER).getDeclaredField("presetKeys");
-                field.setAccessible(true);
-                preset = (Int2IntMap) field.get(null);
-            } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
-            }
-        }
-        int index = preset != null && preset.containsKey(code) ? preset.get(code) : RandomSource.create(code).nextInt(KEYS - 1);
+        int index = Native.INPUT.preset() instanceof Int2IntMap preset && preset.containsKey(code)
+                ? preset.get(code) : RandomSource.create(code).nextInt(KEYS - 1);
         return Math.max(0, Math.min(KEYS - 1, index));
     }
 }

@@ -21,13 +21,13 @@ public final class CannonAim {
 
     /** Blocks from the cannon's middle: back along the barrel to the breech, out to a side of it, and up. */
     private static final double BACK = 0.42, SIDE = 0.2, UP = 0.12;
-    /** Seconds another player's hands stay on a cannon that has stopped turning. */
-    private static final double LINGER = 1.5;
+    private static volatile boolean failed;
+    private static final class Controller {
+        static final Method ACTIVE = strm.touchnmotion.compat.ModBinding.optional(() ->
+                Class.forName("net.mehvahdjukaar.supplementaries.client.cannon.CannonController").getMethod("isActive"));
+    }
 
-    private static boolean failed;
-    private static Method positionOf, facingOf, active;
-    /** For each boat: the way its cannon last looked, and when it last turned, nanoseconds. */
-    private static final Map<Boat, Object[]> TURNED = new WeakHashMap<>();
+    private static final Map<Boat, CannonMotion> TURNED = new WeakHashMap<>();
 
     private CannonAim() {
     }
@@ -36,9 +36,8 @@ public final class CannonAim {
     public static boolean ownAiming(AbstractClientPlayer player) {
         if (failed || !(player.getVehicle() instanceof Boat boat) || !CannonInBow.moved(boat)) return false;
         try {
-            if (active == null) active = Class.forName("net.mehvahdjukaar.supplementaries.client.cannon.CannonController").getMethod("isActive");
-            return (Boolean) active.invoke(null);
-        } catch (ReflectiveOperationException | LinkageError absent) {
+            return Controller.ACTIVE != null && Boolean.TRUE.equals(Controller.ACTIVE.invoke(null));
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException absent) {
             return false;
         }
     }
@@ -49,25 +48,15 @@ public final class CannonAim {
         try {
             Object cannon = CannonMethods.CANNON.get(boat.getClass()).invoke(boat);
             if (cannon == null) return null;
-            if (positionOf == null) {
-                positionOf = cannon.getClass().getMethod("getGlobalPosition", float.class);
-                facingOf = cannon.getClass().getMethod("getGlobalFacing", float.class);
-                active = Class.forName("net.mehvahdjukaar.supplementaries.client.cannon.CannonController").getMethod("isActive");
-            }
-            Vector3f facing = new Vector3f((Vector3f) facingOf.invoke(cannon, partial)).normalize();
-            // Against the boat, so that the boat turning under a still cannon is not the cannon turning.
+            CannonMotion.Access access = CannonMotion.Access.TYPES.get(cannon.getClass());
+            Vector3f facing = access.direction(cannon, partial);
             float yaw = (float) Math.toRadians(boat.getViewYRot(partial));
-            Vector3f local = new Vector3f(facing).rotateY(yaw);
-            Object[] seen = TURNED.computeIfAbsent(boat, b -> new Object[]{new Vector3f(local), 0L});
-            if (((Vector3f) seen[0]).distance(local) > 0.01f) {
-                ((Vector3f) seen[0]).set(local);
-                seen[1] = now;
-            }
+            boolean turning = TURNED.computeIfAbsent(boat, b -> new CannonMotion()).sample(facing, yaw, now);
             boolean aiming = player == Minecraft.getInstance().player ? ownAiming(player)
                     : strm.touchnmotion.net.Inputs.told(player) ? strm.touchnmotion.net.Inputs.details(player).cannonAim()
-                    : (Long) seen[1] != 0L && (now - (Long) seen[1]) / 1e9 < LINGER;
+                    : turning;
             if (!aiming) return null;
-            Vec3 at = (Vec3) positionOf.invoke(cannon, partial);
+            Vec3 at = (Vec3) access.origin(cannon, partial);
             Vec3 along = new Vec3(facing.x, facing.y, facing.z);
             Vec3 flat = new Vec3(along.x, 0, along.z);
             // The barrel straight up has no side of its own: the boat's then.

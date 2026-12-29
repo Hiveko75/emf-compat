@@ -173,26 +173,27 @@ public final class HandleLevers {
 
     // ---- Lever drugster: our own player dragging one
 
-    private static Method active;
-    private static Field activePos;
-    private static boolean absent;
+    private static final class Drag {
+        static final Class<?> CLIENT = strm.touchnmotion.compat.ModBinding.optional(() ->
+                Class.forName("prime.analogleverdrag.client.LeverDragClient"));
+        static final Method ACTIVE = CLIENT == null ? null : strm.touchnmotion.compat.ModBinding.optional(() ->
+                CLIENT.getMethod("isActive"));
+        static final Field POSITION = CLIENT == null ? null : strm.touchnmotion.compat.ModBinding.optional(() -> {
+            Field position = CLIENT.getDeclaredField("activePos");
+            position.setAccessible(true);
+            return position;
+        });
+    }
 
     /** The lever our own player drags with Lever drugster now, or {@code null}. */
     public static BlockPos dragged() {
-        if (absent) return null;
+        if (Drag.ACTIVE == null || Drag.POSITION == null) return null;
         try {
-            if (active == null) {
-                Class<?> client = Class.forName("prime.analogleverdrag.client.LeverDragClient");
-                active = client.getMethod("isActive");
-                activePos = client.getDeclaredField("activePos");
-                activePos.setAccessible(true);
-            }
-            if (!(boolean) active.invoke(null)) return null;
-            BlockPos pos = (BlockPos) activePos.get(null);
+            if (!(boolean) Drag.ACTIVE.invoke(null)) return null;
+            BlockPos pos = (BlockPos) Drag.POSITION.get(null);
             var level = Minecraft.getInstance().level;
             return pos != null && level != null && is(level.getBlockState(pos)) ? pos : null;
         } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
-            absent = true;
             return null;
         }
     }

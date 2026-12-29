@@ -1,9 +1,11 @@
 package strm.touchnmotion.blockuse.aeronautics;
 
+import strm.touchnmotion.compat.ModBinding;
+import strm.touchnmotion.compat.SimControls;
+
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.Minecraft;
 import strm.touchnmotion.interaction.EntityStates;
-import java.lang.reflect.Method;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.HumanoidArm;
@@ -28,9 +30,8 @@ public final class SteeringWheel implements BlockTarget {
     }
     private static final WheelAngle ANGLE = new WheelAngle("getRenderAngle"); // Already radians.
     private static final EntityStates<GripState> GRIPS = new EntityStates<>(GripState::new);
-    private static Object handler;
-    private static Method held, activeBlock;
-    private static boolean holdFailed;
+    private static final ModBinding<SimControls.Wheel> WHEEL = new ModBinding<>(() -> new SimControls.Wheel(BlockPos.class));
+    private static volatile boolean holdFailed;
     private static final class GripState extends RimGrip {
         HumanoidArm main;
         final DebugLog.Pace tracePace = new DebugLog.Pace();
@@ -93,34 +94,25 @@ public final class SteeringWheel implements BlockTarget {
     public static boolean held(BlockPos pos) {
         if (holdFailed) return false;
         try {
-            if (handler == null) {
-                handler = Class.forName("dev.simulated_team.simulated.index.SimClickInteractions")
-                        .getField("STEERING_WHEEL_MANAGER").get(null);
-                Class<?> manager = Class.forName("dev.simulated_team.simulated.util.hold_interaction.HoldInteractionManager");
-                Class<?> interaction = Class.forName("dev.simulated_team.simulated.util.hold_interaction.BlockHoldInteraction");
-                held = manager.getMethod("isActive", interaction);
-                activeBlock = handler.getClass().getMethod("isBlockActive", BlockPos.class);
-            }
-            return (boolean) held.invoke(null, handler) && (pos == null || (boolean) activeBlock.invoke(handler, pos));
+            return WHEEL.get().held(pos);
         } catch (ClassNotFoundException absent) {
             // No Simulated: nobody holds a wheel, and there is nothing to report.
             holdFailed = true;
             return false;
-        } catch (ReflectiveOperationException | ClassCastException | LinkageError e) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             holdFailed = true;
             org.slf4j.LoggerFactory.getLogger("EMFCompatBlockUse").warn("[BlockUse] cannot read held steering wheel", e);
             return false;
         }
     }
-    private static java.lang.reflect.Method position;
 
     /** Native active control, independent of whether our own model has been rendered. */
     public static BlockPos heldPosition() {
-        if (!held(null)) return null;
+        if (holdFailed) return null;
         try {
-            if (position == null) position = handler.getClass().getMethod("getInteractionPos");
-            return (BlockPos) position.invoke(handler);
-        } catch (ReflectiveOperationException | LinkageError absent) {
+            return WHEEL.get().position() instanceof BlockPos pos ? pos : null;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError absent) {
+            if (absent instanceof ClassNotFoundException) holdFailed = true;
             return null;
         }
     }

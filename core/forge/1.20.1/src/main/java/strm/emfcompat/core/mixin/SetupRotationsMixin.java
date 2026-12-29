@@ -4,12 +4,11 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.world.entity.LivingEntity;
-import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import strm.emfcompat.core.CrouchCapture;
 import strm.emfcompat.core.CrouchNormalizer;
 
 /**
@@ -30,12 +29,6 @@ import strm.emfcompat.core.CrouchNormalizer;
 @Mixin(LivingEntityRenderer.class)
 public abstract class SetupRotationsMixin {
 
-    @Unique
-    private static final Matrix4f EMFCOMPAT$BEFORE = new Matrix4f();
-
-    @Unique
-    private static CrouchNormalizer.Mode emfcompat$normalise = CrouchNormalizer.Mode.NONE;
-
     @Inject(
             method = "render(Lnet/minecraft/world/entity/LivingEntity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
             at = @At(
@@ -46,10 +39,7 @@ public abstract class SetupRotationsMixin {
     private void emfcompat$beforeSetupRotations(LivingEntity entity, float yaw, float partialTicks,
                                                 PoseStack poseStack, MultiBufferSource buffers,
                                                 int light, CallbackInfo ci) {
-        emfcompat$normalise = CrouchNormalizer.appliesTo(entity);
-        if (emfcompat$normalise != CrouchNormalizer.Mode.NONE) {
-            EMFCOMPAT$BEFORE.set(poseStack.last().pose());
-        }
+        CrouchCapture.begin(poseStack.last().pose(), CrouchNormalizer.appliesTo(entity));
     }
 
     @Inject(
@@ -63,11 +53,6 @@ public abstract class SetupRotationsMixin {
     private void emfcompat$afterSetupRotations(LivingEntity entity, float yaw, float partialTicks,
                                                PoseStack poseStack, MultiBufferSource buffers,
                                                int light, CallbackInfo ci) {
-        if (emfcompat$normalise == CrouchNormalizer.Mode.NONE) {
-            return;
-        }
-        CrouchNormalizer.Mode mode = emfcompat$normalise;
-        emfcompat$normalise = CrouchNormalizer.Mode.NONE;
-        CrouchNormalizer.normalise(EMFCOMPAT$BEFORE, poseStack.last().pose(), mode);
+        CrouchCapture.finish(poseStack.last().pose());
     }
 }

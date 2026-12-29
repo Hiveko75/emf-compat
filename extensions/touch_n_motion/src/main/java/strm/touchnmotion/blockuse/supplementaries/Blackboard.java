@@ -4,13 +4,11 @@ import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.Arrays;
 import strm.touchnmotion.blockuse.*;
 
 /**
@@ -28,29 +26,14 @@ import strm.touchnmotion.blockuse.*;
 public final class Blackboard implements BlockTarget {
 
     private static final ModBlock BLOCK = ModBlock.exact("net.mehvahdjukaar.supplementaries.common.block.blocks.BlackboardBlock", "supplementaries:blackboard");
-    private static final ModAccess DATA = new ModAccess("data");
-    private static final int SIZE = 16;
+    private static final int SIZE = BoardPicture.SIZE;
+    private static final BoardPicture.Reader PICTURES = new BoardPicture.Reader();
     /** The board is this thick, pixels, at the back of its block: its face is this far from the back. */
     private static final double THICK = 5;
     /** More pixels than this changed at once is a picture sent whole, not drawn. */
     private static final int STROKE = 12;
 
-    private static final strm.touchnmotion.blockuse.ModAccess PIXEL = new strm.touchnmotion.blockuse.ModAccess("getPixel", int.class, int.class);
-    /** The last picture read, and its pixels: read again only when the picture is another. */
-    private static Object lastData;
-    private static byte[] lastPixels = new byte[0];
-
-    /** The picture, pixel by pixel. */
-    private record Seen(BlockState block, byte[] pixels) {
-        @Override
-        public boolean equals(Object o) {
-            return o instanceof Seen s && s.block == block && Arrays.equals(s.pixels, pixels);
-        }
-
-        @Override
-        public int hashCode() {
-            return Arrays.hashCode(pixels);
-        }
+    private record Seen(BlockState block, BoardPicture pixels) {
     }
 
     @Override
@@ -71,22 +54,16 @@ public final class Blackboard implements BlockTarget {
 
     @Override
     public Object snapshot(Level level, BlockPos pos, BlockState block) {
-        return new Seen(block, pixels(level.getBlockEntity(pos)));
+        return new Seen(block, PICTURES.read(level.getBlockEntity(pos)));
     }
 
     @Override
     public Gesture changed(BlockPos pos, Object was, Object is) {
-        if (!(was instanceof Seen before) || !(is instanceof Seen now) || before.pixels.length != now.pixels.length) return null;
+        if (!(was instanceof Seen before) || !(is instanceof Seen now)) return null;
         Direction front = front(now.block);
         if (front == null) return null;
-        int changed = 0, last = -1;
-        for (int i = 0; i < now.pixels.length; i++) {
-            if (now.pixels[i] != before.pixels[i]) {
-                changed++;
-                last = i;
-            }
-        }
-        if (changed == 0 || changed > STROKE) return null;
+        int last = now.pixels.strokeSince(before.pixels, STROKE);
+        if (last < 0) return null;
         return new Gesture(at(pos, front, last / SIZE, last % SIZE), Motion.HOLD);
     }
 
@@ -111,22 +88,5 @@ public final class Blackboard implements BlockTarget {
 
     private static double snap(double value) {
         return (Math.floor(value * SIZE) + 0.5) / SIZE;
-    }
-
-    /** The board's 256 pixels, x by y; the picture is an object replaced whole when a pixel changes. */
-    private static byte[] pixels(BlockEntity entity) {
-        if (entity == null) return new byte[0];
-        Object data = DATA.read(entity);
-        if (data != null && data == lastData) return lastPixels;
-        byte[] pixels = new byte[SIZE * SIZE];
-        for (int x = 0; x < SIZE; x++) {
-            for (int y = 0; y < SIZE; y++) {
-                if (!(PIXEL.call(entity, x, y) instanceof Byte value)) return new byte[0];
-                pixels[x * SIZE + y] = value;
-            }
-        }
-        lastData = data;
-        lastPixels = pixels;
-        return pixels;
     }
 }

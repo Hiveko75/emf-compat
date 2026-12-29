@@ -1,8 +1,10 @@
 package strm.touchnmotion.buttonpress.aeronautics;
 
+import strm.touchnmotion.compat.ModBinding;
+import strm.touchnmotion.compat.SimControls;
+
 import strm.touchnmotion.blockuse.ModFailures;
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -35,8 +37,10 @@ public final class ThrottleLever {
     /** The middle of the knob in the handle's model, blocks. */
     private static final Vector3f KNOB = new Vector3f(0.5f, 18.2f / 16f, 0.5f);
 
-    private static Method transform;
-    private static boolean looked, failed;
+    private static final class Renderer {
+        static final Method TRANSFORM = ModBinding.optional(() -> Class.forName(RENDERER)
+                .getMethod("transformHandleExternal", Class.forName(ENTITY), float.class, PoseStack.class));
+    }
     private static final ModFailures FAILURES = new ModFailures("place the throttle lever's knob");
 
     private ThrottleLever() {
@@ -54,7 +58,7 @@ public final class ThrottleLever {
 
     /** Two separated material points across the real handle, transformed by its renderer. */
     public static Vec3[] grips(Level level, BlockPos pos) {
-        Method m = FAILURES.off() ? null : method();
+        Method m = FAILURES.off() ? null : Renderer.TRANSFORM;
         BlockEntity entity = level.getBlockEntity(pos);
         if (m == null || entity == null || !is(level.getBlockState(pos))) return null;
         try {
@@ -82,42 +86,6 @@ public final class ThrottleLever {
 
     /** Actual held lever; looking away during a drag must not release the visual grip. */
     public static BlockPos heldPosition() {
-        if (heldAbsent) return null;
-        try {
-            // Asked every frame of our own player: the class, the field and the methods are found once.
-            if (heldManager == null) {
-                try {
-                    heldManager = Class.forName("dev.simulated_team.simulated.index.SimClickInteractions")
-                            .getField("THROTTLE_LEVER_MANAGER");
-                } catch (ReflectiveOperationException | LinkageError missing) {
-                    heldAbsent = true;
-                    return null;
-                }
-            }
-            Object handler = heldManager.get(null);
-            if (heldActive == null || heldActive.getDeclaringClass() != handler.getClass() && !heldActive.getDeclaringClass().isInstance(handler)) {
-                heldActive = handler.getClass().getMethod("isActive");
-                heldPos = handler.getClass().getMethod("getInteractionPos");
-            }
-            if (!(boolean) heldActive.invoke(handler)) return null;
-            return (BlockPos) heldPos.invoke(handler);
-        } catch (ReflectiveOperationException | RuntimeException e) { return null; }
-    }
-
-    private static java.lang.reflect.Field heldManager;
-    private static Method heldActive, heldPos;
-    private static boolean heldAbsent;
-
-    private static Method method() {
-        if (looked) return failed ? null : transform;
-        looked = true;
-        try {
-            Class<?> renderer = Class.forName(RENDERER);
-            Class<?> entity = Class.forName(ENTITY);
-            transform = renderer.getMethod("transformHandleExternal", entity, float.class, PoseStack.class);
-        } catch (Throwable t) {
-            failed = true;
-        }
-        return transform;
+        return SimControls.throttle() instanceof BlockPos pos ? pos : null;
     }
 }

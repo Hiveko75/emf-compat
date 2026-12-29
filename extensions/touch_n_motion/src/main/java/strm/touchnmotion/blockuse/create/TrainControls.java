@@ -16,12 +16,8 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import strm.touchnmotion.interaction.Body;
 import strm.touchnmotion.blockuse.*;
@@ -66,10 +62,9 @@ public final class TrainControls implements BlockTarget {
 
     private static final Map<UUID, Driven> DRIVEN = EntityStates.alsoClear(new HashMap<>());
     private static final Map<Class<?>, Boolean> CONTRAPTIONS = new HashMap<>();
-    private static Method controlling, toGlobal, passengerAt, getContraption, getBlocks, getActors, controlsPos, handlerContraption;
-    private static Field temporaryData, localPos, speed, steering, equip;
-    private static Method lerped;
-    private static boolean looked;
+    private static final strm.touchnmotion.compat.ModBinding<TrainAccess> ACCESS =
+            new strm.touchnmotion.compat.ModBinding<>(() ->
+                    new TrainAccess(Class.forName(ENTITY), Class.forName(HANDLER), Vec3.class, Entity.class));
     private static final ModFailures FAILURES = new ModFailures("read the train controls");
 
     private TrainControls() {
@@ -79,23 +74,23 @@ public final class TrainControls implements BlockTarget {
     public static Grips held(AbstractClientPlayer player) {
         if (FAILURES.off()) return null;
         try {
-            look();
+            TrainAccess api = ACCESS.get();
             Driven driven = driven(player);
             if (driven == null) return null;
             Entity entity = driven.contraption.get();
             if (entity == null || entity.isRemoved()) return null;
-            Object contraption = getContraption.invoke(entity);
-            if (!(((Map<?, ?>) getBlocks.invoke(contraption)).get(driven.controls) instanceof StructureTemplate.StructureBlockInfo info)) return null;
+            Object contraption = api.contraption(entity);
+            if (!(api.blocks(contraption).get(driven.controls) instanceof StructureTemplate.StructureBlockInfo info)) return null;
             if (!BLOCK.is(info.state())) return null;
             float partial = strm.touchnmotion.platform.Platform.partialTick(false);
-            float[] angles = angles(contraption, driven.controls, partial);
+            float[] angles = api.angles(contraption, driven.controls, partial, actor -> ((Pair<?, ?>) actor).getRight());
             Direction facing = info.state().getValue(BlockStateProperties.HORIZONTAL_FACING);
             Vec3 lag = riderLag(entity, player, partial);
-            Vec3 first = ((Vec3) toGlobal.invoke(entity, lever(driven.controls, facing, true, angles), partial)).add(lag);
-            Vec3 second = ((Vec3) toGlobal.invoke(entity, lever(driven.controls, facing, false, angles), partial)).add(lag);
+            Vec3 first = ((Vec3) api.global(entity, lever(driven.controls, facing, true, angles), partial)).add(lag);
+            Vec3 second = ((Vec3) api.global(entity, lever(driven.controls, facing, false, angles), partial)).add(lag);
             // The lever on the driver's right is the right hand's: right of the way to the controls, not of the
             // camera - looking back, that would cross the arms over to the other levers.
-            Vec3 toward = ((Vec3) toGlobal.invoke(entity, Vec3.atCenterOf(driven.controls), partial)).add(lag).subtract(player.getPosition(partial));
+            Vec3 toward = ((Vec3) api.global(entity, Vec3.atCenterOf(driven.controls), partial)).add(lag).subtract(player.getPosition(partial));
             Vec3 right = new Vec3(-toward.z, 0, toward.x);
             boolean firstIsRight = first.subtract(second).dot(right) >= 0;
             boolean mainIsFirst = Body.right(player, firstIsRight);
@@ -110,14 +105,14 @@ public final class TrainControls implements BlockTarget {
     public static Vec3[] middleAndUp(AbstractClientPlayer player) {
         if (FAILURES.off()) return null;
         try {
-            look();
+            TrainAccess api = ACCESS.get();
             Driven driven = driven(player);
             Entity entity = driven == null ? null : driven.contraption.get();
             if (entity == null || entity.isRemoved()) return null;
             float partial = strm.touchnmotion.platform.Platform.partialTick(false);
             Vec3 local = Vec3.atCenterOf(driven.controls);
-            Vec3 at = (Vec3) toGlobal.invoke(entity, local, partial);
-            Vec3 up = ((Vec3) toGlobal.invoke(entity, local.add(0, 1, 0), partial)).subtract(at);
+            Vec3 at = (Vec3) api.global(entity, local, partial);
+            Vec3 up = ((Vec3) api.global(entity, local.add(0, 1, 0), partial)).subtract(at);
             return new Vec3[]{at.add(riderLag(entity, player, partial)), up};
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             FAILURES.failed(e);
@@ -132,26 +127,11 @@ public final class TrainControls implements BlockTarget {
      * Zero for a driver not seated on it.
      */
     private static Vec3 riderLag(Entity entity, AbstractClientPlayer player, float partial) throws ReflectiveOperationException {
-        if (player.getVehicle() != entity || passengerAt == null) return Vec3.ZERO;
-        Vec3 now = (Vec3) passengerAt.invoke(entity, player, partial), end = (Vec3) passengerAt.invoke(entity, player, 1f);
+        if (player.getVehicle() != entity) return Vec3.ZERO;
+        TrainAccess api = ACCESS.get();
+        Vec3 now = (Vec3) api.passenger(entity, player, partial), end = (Vec3) api.passenger(entity, player, 1f);
         if (now == null || end == null) return Vec3.ZERO;
         return player.getPosition(partial).subtract(now).subtract(player.position().subtract(end));
-    }
-
-    /** Create's classes and methods, found once. */
-    private static void look() throws ReflectiveOperationException {
-        if (looked) return;
-        looked = true;
-        Class<?> entity = Class.forName(ENTITY);
-        controlling = entity.getMethod("getControllingPlayer");
-        toGlobal = entity.getMethod("toGlobalVector", Vec3.class, float.class);
-        passengerAt = entity.getMethod("getPassengerPosition", Entity.class, float.class);
-        getContraption = entity.getMethod("getContraption");
-        getBlocks = getContraption.getReturnType().getMethod("getBlocks");
-        getActors = getContraption.getReturnType().getMethod("getActors");
-        Class<?> handler = Class.forName(HANDLER);
-        controlsPos = handler.getMethod("getControlsPos");
-        handlerContraption = handler.getMethod("getContraption");
     }
 
     /** The contraption {@code player} drives, and which of its controls; {@code null} when they drive nothing. For telling other clients. */
@@ -168,7 +148,6 @@ public final class TrainControls implements BlockTarget {
     private static Driven drivenOrNull(AbstractClientPlayer player) {
         if (FAILURES.off()) return null;
         try {
-            look();
             return driven(player);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             FAILURES.failed(e);
@@ -186,10 +165,11 @@ public final class TrainControls implements BlockTarget {
     }
 
     private static Driven find(AbstractClientPlayer player) throws ReflectiveOperationException {
+        TrainAccess api = ACCESS.get();
         if (player == Minecraft.getInstance().player) {
             // Our own: Create's client knows both.
-            Object entity = handlerContraption.invoke(null);
-            Object pos = controlsPos.invoke(null);
+            Object entity = api.ownEntity();
+            Object pos = api.ownControls();
             return entity instanceof Entity e && pos instanceof BlockPos p ? new Driven(new WeakReference<>(e), p, player.tickCount) : null;
         }
         // Another player's own game says which, when the server passes it on; else it is the nearest controls of what they drive.
@@ -200,16 +180,16 @@ public final class TrainControls implements BlockTarget {
         }
         for (Entity entity : player.level().getEntities(player, player.getBoundingBox().inflate(RANGE),
                 e -> CONTRAPTIONS.computeIfAbsent(e.getClass(), TrainControls::isContraption))) {
-            if (!(controlling.invoke(entity) instanceof Optional<?> by) || !by.isPresent() || !by.get().equals(player.getUUID())) continue;
+            if (!api.drivenBy(entity, player.getUUID())) continue;
             // Which controls is not sent: the nearest to the player.
             BlockPos nearest = null;
             double distance = Double.MAX_VALUE;
-            Map<?, ?> blocks = (Map<?, ?>) getBlocks.invoke(getContraption.invoke(entity));
+            Map<?, ?> blocks = api.blocks(api.contraption(entity));
             for (Map.Entry<?, ?> block : blocks.entrySet()) {
                 if (!(block.getValue() instanceof StructureTemplate.StructureBlockInfo info)
                         || !BLOCK.is(info.state())) continue;
                 BlockPos pos = (BlockPos) block.getKey();
-                double d = ((Vec3) toGlobal.invoke(entity, Vec3.atCenterOf(pos), 1f)).distanceToSqr(player.position());
+                double d = ((Vec3) api.global(entity, Vec3.atCenterOf(pos), 1f)).distanceToSqr(player.position());
                 if (d < distance) {
                     distance = d;
                     nearest = pos;
@@ -223,40 +203,6 @@ public final class TrainControls implements BlockTarget {
     private static boolean isContraption(Class<?> type) {
         for (Class<?> c = type; c != null; c = c.getSuperclass()) if (c.getName().equals(ENTITY)) return true;
         return false;
-    }
-
-    /** {speed, steering, equip} of the controls' levers ({@code ControlsMovementBehaviour.LeverAngles}); at rest when they cannot be read. */
-    private static float[] angles(Object contraption, BlockPos controls, float partial) {
-        float[] out = {0f, 0f, 1f};
-        try {
-            for (Object actor : (List<?>) getActors.invoke(contraption)) {
-                Object context = ((Pair<?, ?>) actor).getRight();
-                if (temporaryData == null) {
-                    temporaryData = context.getClass().getField("temporaryData");
-                    localPos = context.getClass().getField("localPos");
-                }
-                if (!controls.equals(localPos.get(context))) continue;
-                Object data = temporaryData.get(context);
-                if (data == null || !data.getClass().getName().endsWith("LeverAngles")) return out;
-                if (speed == null) {
-                    speed = accessible(data.getClass().getDeclaredField("speed"));
-                    steering = accessible(data.getClass().getDeclaredField("steering"));
-                    equip = accessible(data.getClass().getDeclaredField("equipAnimation"));
-                    lerped = speed.getType().getMethod("getValue", float.class);
-                }
-                out[0] = (float) lerped.invoke(speed.get(data), partial);
-                out[1] = (float) lerped.invoke(steering.get(data), partial);
-                out[2] = (float) lerped.invoke(equip.get(data), partial);
-                return out;
-            }
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
-        }
-        return out;
-    }
-
-    private static Field accessible(Field field) {
-        field.setAccessible(true);
-        return field;
     }
 
     /**
