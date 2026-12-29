@@ -99,7 +99,9 @@ dependencies {
     testRuntimeOnly 'org.slf4j:slf4j-simple:2.0.17'
 }
 
-// ModDev supplies the game types to main. Use those same types for the headless tests.
+// Bootstrap loads vanilla resources (including en_us.json) from ModDev's runtime.
+// Keep the optional API types that are only present on the main compile classpath.
+neoForge.addModdingDependenciesTo(sourceSets.test)
 sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
 sourceSets.test.runtimeClasspath += sourceSets.main.compileClasspath
 sourceSets.test.java.srcDir(new File(n.root, 'src/test/neoforge/java'))

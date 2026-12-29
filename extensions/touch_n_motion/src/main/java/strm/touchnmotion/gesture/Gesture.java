@@ -356,6 +356,25 @@ public abstract class Gesture implements InteractionProvider {
     public final void collect(InteractionContext context, List<Candidate> out) {
         long now = context.now();
         AbstractClientPlayer player = context.player();
+        Play play = observe(context, player, now);
+        if (quiet(now)) return;
+        if (play == null) play = states.seen(player.getUUID(), now).value;
+        play.player = player;
+        play.frame = context.frame();
+        play.shows = false;
+        if (play.playing) {
+            busyAt = now;
+            if (poises()) spring(play, (float) Math.min(.1, context.dt()));
+            else advance(play, Math.min(.1, context.dt()));
+        } else if (play.pending && !poises() && !start(context, play, now)) {
+            return;
+        }
+        if (play.playing) present(context, out, play, player);
+        else context.decide("idle");
+    }
+
+    /** Some gestures can become active by watching the world even after a quiet spell. */
+    private Play observe(InteractionContext context, AbstractClientPlayer player, long now) {
         Play play = null;
         if (watches()) {
             play = states.seen(player.getUUID(), now).value;
@@ -369,13 +388,7 @@ public abstract class Gesture implements InteractionProvider {
             play.player = player;
             play.frame = context.frame();
             play.poised = isEnabled() && ready(player) && poised(context, play);
-            if (!mine) {
-                play.swingBegan = strm.touchnmotion.platform.Platform.swinging(player) && (!play.swinging || strm.touchnmotion.platform.Platform.swingTime(player) < play.swingTime);
-                play.swinging = strm.touchnmotion.platform.Platform.swinging(player);
-                play.swingTime = strm.touchnmotion.platform.Platform.swingTime(player);
-                // Told of the click itself (see ClientHands), there is nothing to guess from the swing.
-                if (isEnabled() && !strm.touchnmotion.net.Inputs.told(player)) remote(context, play);
-            }
+            if (!mine) observeSwing(context, play, player);
             if (play.poised && on(KEY_POISE)) {
                 busyAt = now;
                 if (!play.playing) {
@@ -385,56 +398,59 @@ public abstract class Gesture implements InteractionProvider {
                 }
             }
         }
-        if (quiet(now)) return;
-        if (play == null) play = states.seen(player.getUUID(), now).value;
-        play.player = player;
-        play.frame = context.frame();
-        play.shows = false;
-        if (poises()) {
-            if (play.playing) {
-                busyAt = now;
-                spring(play, (float) Math.min(.1, context.dt()));
-            }
-        } else if (play.playing) {
-            busyAt = now;
-            float step = (float) (Math.min(.1, context.dt()) / Math.max(.2, seconds(play)));
-            float hold = holdAt();
-            if (play.phase < hold && play.phase + step >= hold && sustain(play)) {
-                play.phase = hold;
-                play.held += (float) Math.min(.1, context.dt());
-            } else if (play.phase == hold && sustain(play)) {
-                play.held += (float) Math.min(.1, context.dt());
-            } else {
-                play.phase += step;
-            }
-            if (play.phase >= 1) {
-                play.phase = 1;
-                play.playing = false;
-            }
-        } else if (play.pending) {
-            long since = now - play.at;
-            if (since < waitNanos()) {
-                context.decide("wait");
-                return;
-            }
-            if (since > waitNanos() + giveUpNanos()) {
-                play.pending = false;
-                context.decide("dropped");
-                return;
-            }
-            if (!ready(player)) {
-                context.decide("defer");
-                return;
-            }
+        return play;
+    }
+
+    private void observeSwing(InteractionContext context, Play play, AbstractClientPlayer player) {
+        boolean swinging = strm.touchnmotion.platform.Platform.swinging(player);
+        int swingTime = strm.touchnmotion.platform.Platform.swingTime(player);
+        play.swingBegan = swinging && (!play.swinging || swingTime < play.swingTime);
+        play.swinging = swinging;
+        play.swingTime = swingTime;
+        // Told of the click itself (see ClientHands), there is nothing to guess from the swing.
+        if (isEnabled() && !strm.touchnmotion.net.Inputs.told(player)) remote(context, play);
+    }
+
+    private boolean start(InteractionContext context, Play play, long now) {
+        long since = now - play.at;
+        long wait = waitNanos();
+        if (since < wait) {
+            context.decide("wait");
+            return false;
+        }
+        if (since > wait + giveUpNanos()) {
             play.pending = false;
-            play.playing = true;
-            play.phase = 0;
-            play.held = 0;
+            context.decide("dropped");
+            return false;
         }
-        if (!play.playing) {
-            context.decide("idle");
-            return;
+        if (!ready(play.player)) {
+            context.decide("defer");
+            return false;
         }
+        play.pending = false;
+        play.playing = true;
+        play.phase = 0;
+        play.held = 0;
+        return true;
+    }
+
+    private void advance(Play play, double secondsElapsed) {
+        float step = (float) (secondsElapsed / Math.max(.2, seconds(play)));
+        float hold = holdAt();
+        boolean reached = play.phase == hold || (play.phase < hold && play.phase + step >= hold);
+        if (reached && sustain(play)) {
+            play.phase = hold;
+            play.held += (float) secondsElapsed;
+        } else {
+            play.phase += step;
+        }
+        if (play.phase >= 1) {
+            play.phase = 1;
+            play.playing = false;
+        }
+    }
+
+    private void present(InteractionContext context, List<Candidate> out, Play play, AbstractClientPlayer player) {
         BodyPose pose = play.pose;
         pose.reset();
         pose.freeArms = on(KEY_FREE_ARM);

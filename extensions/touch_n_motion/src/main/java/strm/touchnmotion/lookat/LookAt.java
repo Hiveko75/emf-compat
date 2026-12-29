@@ -165,36 +165,12 @@ public final class LookAt implements InteractionProvider {
         State state = STATES.seen(player.getUUID(), now).value;
         state.player = player;
 
-        // Idle: standing and nothing done for a while. Walking, the camera turning, a swing, an
-        // item in use, a jump, a crouch or another hotbar slot all count as doing something.
-        float yRot = player.getYRot(), xRot = player.getXRot();
-        boolean looked = state.camera.moved(yRot, xRot);
-        int slot = strm.touchnmotion.platform.Platform.selectedSlot(player);
-        boolean crouching = player.isCrouching();
         boolean still = player.isPassenger() ? player.getVehicle().getDeltaMovement().horizontalDistanceSqr() < .0004 : Body.planted(player);
-        boolean acted = looked || !still || strm.touchnmotion.platform.Platform.swinging(player) || player.isUsingItem()
-                || slot != state.lastSlot || crouching != state.lastCrouching;
-        state.lastSlot = slot;
-        state.lastCrouching = crouching;
-        if (acted || state.idleSince == 0) state.idleSince = now;
-        boolean idle = (now - state.idleSince) / 1e9 >= EMFCompatConfig.getNumber(KEY_IDLE, IDLE_SECONDS);
-
+        boolean idle = idle(player, state, still, now);
         // A sign under the look is read at once; a creature is looked at only out of idleness.
-        Vec3 point = null;
-        String name = null;
         BlockPos sign = player.isSleeping() ? null : SignRead.resting(player, state.sign, now);
-        if (sign != null) {
-            var signSpace = strm.touchnmotion.interaction.SubLevels.at(player.level(), sign);
-            Vec3 localBoard = SignRead.board(player.level(), sign);
-            Vec3 board = signSpace.toWorld(localBoard);
-            float[] aim = aim(frame, board);
-            // Behind the shoulder a sign is not read: the look is on it only by the camera's freedom.
-            if (Math.abs(aim[0] + state.turn.value) <= NECK_YAW && Math.abs(aim[1]) <= NECK_PITCH) {
-                point = board;
-                name = "sign " + sign.toShortString();
-                state.signNear = (float) Mth.clamp(1.0 - (localBoard.distanceTo(signSpace.tickToLocal(player.getEyePosition())) - 1.0) / (SignRead.RANGE - 1.0), 0.0, 1.0);
-            }
-        }
+        Vec3 point = sign == null ? null : readableBoard(player, frame, state, sign);
+        String name = point == null ? null : "sign " + sign.toShortString();
         boolean reading = point != null;
         boolean steps = steps(player);
         LivingEntity target = select(player, frame, state, reading || !idle, steps, now);
@@ -206,6 +182,35 @@ public final class LookAt implements InteractionProvider {
         follow(state, point == null ? null : aim(frame, point), target != null && steps, still, reading, dt);
         context.decide(name != null ? "-> " + name + (Math.abs(state.turnTarget) > 1e-3f ? " turned" : "")
                 : state.weight.value > 0.02f || Math.abs(state.turn.value) > 0.02f ? "back" : "camera");
+    }
+
+    static boolean idle(AbstractClientPlayer player, State state, boolean still, long now) {
+        // Idle: standing and nothing done for a while. Walking, the camera turning, a swing, an
+        // item in use, a jump, a crouch or another hotbar slot all count as doing something.
+        float yRot = player.getYRot(), xRot = player.getXRot();
+        boolean looked = state.camera.moved(yRot, xRot);
+        int slot = strm.touchnmotion.platform.Platform.selectedSlot(player);
+        boolean crouching = player.isCrouching();
+        boolean acted = looked || !still || strm.touchnmotion.platform.Platform.swinging(player) || player.isUsingItem()
+                || slot != state.lastSlot || crouching != state.lastCrouching;
+        state.lastSlot = slot;
+        state.lastCrouching = crouching;
+        if (acted || state.idleSince == 0) state.idleSince = now;
+        return (now - state.idleSince) / 1e9 >= EMFCompatConfig.getNumber(KEY_IDLE, IDLE_SECONDS);
+    }
+
+    static Vec3 readableBoard(AbstractClientPlayer player, IKFrame frame, State state, BlockPos sign) {
+        var space = strm.touchnmotion.interaction.SubLevels.at(player.level(), sign);
+        Vec3 localBoard = SignRead.board(player.level(), sign);
+        Vec3 board = space.toWorld(localBoard);
+        float[] aim = aim(frame, board);
+        // A sign behind the shoulder can be seen by the camera alone.
+        if (Math.abs(aim[0] + state.turn.value) <= NECK_YAW && Math.abs(aim[1]) <= NECK_PITCH) {
+            double distance = localBoard.distanceTo(space.tickToLocal(player.getEyePosition()));
+            state.signNear = (float) Mth.clamp(1.0 - (distance - 1.0) / (SignRead.RANGE - 1.0), 0.0, 1.0);
+            return board;
+        }
+        return null;
     }
 
     static LivingEntity select(AbstractClientPlayer player, IKFrame frame, State state, boolean skip,

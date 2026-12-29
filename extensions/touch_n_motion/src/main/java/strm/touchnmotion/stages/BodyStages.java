@@ -1,14 +1,19 @@
 package strm.touchnmotion.stages;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.player.AbstractClientPlayer;
 import strm.emfcompat.core.ik.IKFrame;
 import strm.touchnmotion.blockuse.BlockUse;
 import strm.touchnmotion.blockuse.aeronautics.CockpitControls;
+import strm.touchnmotion.blockuse.aeronautics.SteeringWheel;
+import strm.touchnmotion.blockuse.aeronautics.Typewriter;
 import strm.touchnmotion.blockuse.create.TrainCockpit;
+import strm.touchnmotion.blockuse.create.TrainControls;
 import strm.touchnmotion.buttonpress.ButtonPress;
 import strm.touchnmotion.buttonpress.aeronautics.HeavyThrottle;
+import strm.touchnmotion.buttonpress.aeronautics.ThrottleLever;
 import strm.touchnmotion.compat.CombatBody;
 import strm.touchnmotion.create.ejector.EjectorLaunch;
 import strm.touchnmotion.fishing.Fishing;
@@ -101,10 +106,10 @@ public final class BodyStages {
 
     /** A hand on a control the camera is left free at: a throttle, a typewriter, a wheel, a train's levers. */
     public static final List<Predicate<AbstractClientPlayer>> AT_CONTROLS = List.of(
-            player -> player == net.minecraft.client.Minecraft.getInstance().player && strm.touchnmotion.buttonpress.aeronautics.ThrottleLever.heldPosition() != null,
-            player -> strm.touchnmotion.blockuse.aeronautics.Typewriter.activePosition(player) != null,
-            player -> player == net.minecraft.client.Minecraft.getInstance().player && strm.touchnmotion.blockuse.aeronautics.SteeringWheel.held(null),
-            player -> strm.touchnmotion.blockuse.create.TrainControls.held(player) != null);
+            player -> player == Minecraft.getInstance().player && ThrottleLever.heldPosition() != null,
+            player -> Typewriter.activePosition(player) != null,
+            player -> player == Minecraft.getInstance().player && SteeringWheel.held(null),
+            player -> TrainControls.held(player) != null);
 
     /** A seat that turns the whole body itself, torso and facing: the torso's own lean stays out of it. */
     public static final List<Predicate<UUID>> SEAT_BODY = List.of(

@@ -2,7 +2,9 @@ package strm.touchnmotion.net;
 
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
@@ -23,10 +25,45 @@ import strm.touchnmotion.lead.LeadHold;
 import strm.touchnmotion.platform.Platform;
 import strm.touchnmotion.ride.CannonAim;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ClientHandsTest extends ClientFixture {
+    @Test
+    void receivedHandsCannotFollowAReusedIdOrCrossAWorldChange() {
+        var remote = mock(AbstractClientPlayer.class);
+        when(remote.getId()).thenReturn(27);
+        when(remote.level()).thenReturn(world);
+        when(remote.getUUID()).thenReturn(UUID.randomUUID());
+        when(world.getEntity(27)).thenReturn(remote);
+        var queue = new ArrayList<Runnable>();
+        doAnswer(call -> {
+            queue.add(call.getArgument(0));
+            return null;
+        }).when(client).execute(any(Runnable.class));
+        var state = HandsState.NOTHING.from(27);
+        try {
+            ClientHands.inject(state);
+            assertNull(ClientHands.of(remote));
+            queue.removeFirst().run();
+            assertSame(state, ClientHands.of(remote));
+            assertNull(ClientHands.of(player));
+            when(remote.getUUID()).thenReturn(UUID.randomUUID());
+            assertNull(ClientHands.of(remote));
+            ClientHands.receive(state);
+            client.level = null;
+            queue.removeFirst().run();
+            assertNull(ClientHands.of(remote));
+            verify(remote).setOnGround(false);
+        } finally {
+            ClientHands.forgetAll();
+        }
+    }
+
     @Test
     void menuOriginAndHeldControlsAreClearedWhenTheWorldCloses() {
         var lever = new BlockPos(4, 7, 9);
@@ -95,6 +132,20 @@ class ClientHandsTest extends ClientFixture {
             assertEquals(1, active.menu());
             assertEquals(chest, active.menuPos());
             assertEquals(chest, ClientHands.ownMenuPos());
+            var sent = new ArrayList<HandsState>();
+            when(client.getConnection()).thenReturn(mock(ClientPacketListener.class));
+            platform.when(Platform::canSendToServer).thenReturn(true);
+            platform.when(() -> Platform.sendToServer(any(HandsState.class))).thenAnswer(call -> {
+                sent.add(call.getArgument(0));
+                return null;
+            });
+            ClientHands.tick();
+            ClientHands.tick();
+            assertEquals(List.of(active), sent);
+            when(player.onGround()).thenReturn(false);
+            ClientHands.tick();
+            assertEquals(2, sent.size());
+            assertFalse(sent.getLast().has(HandsState.GROUND));
             ClientHands.forgetAll();
             assertNull(ClientHands.ownMenuPos());
             client.level = null;
