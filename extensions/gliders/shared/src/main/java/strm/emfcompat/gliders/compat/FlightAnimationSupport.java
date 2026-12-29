@@ -17,6 +17,25 @@ package strm.emfcompat.gliders.compat;
 public final class FlightAnimationSupport {
 
     private static volatile boolean packFlightAware;
+    private static final java.util.Map<String, Boolean> FLIGHT_QUERIES = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Evaluate ETF's query against an existing, true abilities.flying byte. */
+    public static Boolean matchesFlying(String query) {
+        return FLIGHT_QUERIES.computeIfAbsent(query, instruction -> {
+            try {
+                var test = traben.entity_texture_features.features.property_reading.properties.optifine_properties
+                        .NBTProperty.NBTTester.of("abilities.flying", instruction);
+                return test.inverts() != test.tester().apply(net.minecraft.nbt.ByteTag.valueOf(true));
+            } catch (Exception | LinkageError unavailable) {
+                // Older ETF builds may lack the matcher. Defer unknown queries to EMF.
+                return switch (instruction.trim()) {
+                    case "1" -> Boolean.TRUE;
+                    case "0" -> Boolean.FALSE;
+                    default -> null;
+                };
+            }
+        });
+    }
 
     private FlightAnimationSupport() {
     }
@@ -33,6 +52,7 @@ public final class FlightAnimationSupport {
      */
     public static void reset() {
         packFlightAware = false;
+        FLIGHT_QUERIES.clear();
     }
 
     /**

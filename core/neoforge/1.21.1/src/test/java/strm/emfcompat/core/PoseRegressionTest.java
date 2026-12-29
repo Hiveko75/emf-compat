@@ -37,16 +37,36 @@ class PoseRegressionTest {
     }
 
     @Test
+    void defaultCleanupDoesNotRemoveNamedPoses() {
+        var id = UUID.randomUUID();
+        PoseManager.entitySavedPoses.put(id, pose(1));
+        PoseManager.entitySavedPosesBySource.put(id, Map.of("other", pose(2)));
+        try {
+            PoseManager.retainOnly(Set.of(id), PoseManager.DEFAULT_SOURCE);
+            assertTrue(PoseManager.entitySavedPoses.containsKey(id));
+            PoseManager.retainOnly(Set.of(), PoseManager.DEFAULT_SOURCE);
+            assertFalse(PoseManager.entitySavedPoses.containsKey(id));
+            assertTrue(PoseManager.entitySavedPosesBySource.containsKey(id));
+        } finally {
+            PoseManager.entitySavedPoses.remove(id);
+            PoseManager.entitySavedPosesBySource.remove(id);
+        }
+    }
+
+    @Test
     void defaultWinsAgainstSeatsAndYieldsToActions() {
         var base = pose(1);
         var seat = pose(2);
         var action = pose(3);
         PoseManager.setSourcePriority("testSeat", -1);
-        assertSame(base, PoseManager.merge(base, null));
-        assertSame(seat, PoseManager.merge(null, Map.of("testSeat", seat)));
-        assertSame(base.bodyBase(), PoseManager.merge(base, Map.of("testSeat", seat)).bodyBase());
-        assertSame(action.bodyBase(), PoseManager.merge(base, Map.of("testSeat", seat, "action", action)).bodyBase());
-        assertSame(action.bodyBase(), PoseManager.merge(base, Map.of("action", action)).bodyBase());
+        assertSame(base, PoseSources.merge(base, null));
+        assertSame(base, PoseSources.merge(base, Map.of()));
+        assertNull(PoseSources.merge(null, Map.of("a", new SavedPoses(null, null, null, null),
+                "b", new SavedPoses(null, null, null, null))).bodyBase());
+        assertSame(seat, PoseSources.merge(null, Map.of("testSeat", seat)));
+        assertSame(base.bodyBase(), PoseSources.merge(base, Map.of("testSeat", seat)).bodyBase());
+        assertSame(action.bodyBase(), PoseSources.merge(base, Map.of("testSeat", seat, "action", action)).bodyBase());
+        assertSame(action.bodyBase(), PoseSources.merge(base, Map.of("action", action)).bodyBase());
     }
 
     @Test

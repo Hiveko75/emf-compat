@@ -26,7 +26,8 @@ public class NBTMethodLambdaMixin {
     private void gliders$wrapFlyingSupplier(List<String> args, boolean isInverted, AnimSetupContext context, CallbackInfo ci) {
         if (args.size() < 2 || !"abilities.flying".equals(args.get(0).trim())) return;
 
-        boolean expectOne = "1".equals(args.get(1).trim());
+        Boolean matches = FlightAnimationSupport.matchesFlying(args.get(1));
+        if (matches == null) return;
         MathMethodAccessor accessor = (MathMethodAccessor) this;
         MathValue.ResultSupplier original = accessor.gliders$getSupplier();
         if (original == null) return;
@@ -35,7 +36,7 @@ public class NBTMethodLambdaMixin {
             if (FlightAnimationSupport.isPackFlightAware()
                     && GlidingState.isCurrentEmfEntityInFlightPose()) {
                 // EMF encodes boolean animation values as +/-Infinity, not 1f/0f.
-                return MathValue.fromBoolean(expectOne);
+                return MathValue.fromBoolean(matches);
             }
             return original.get();
         });

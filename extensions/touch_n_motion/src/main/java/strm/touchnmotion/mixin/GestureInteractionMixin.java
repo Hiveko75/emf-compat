@@ -36,6 +36,9 @@ public class GestureInteractionMixin {
     @Unique
     private ItemStack emfcompat$used = ItemStack.EMPTY;
 
+    @Unique
+    private boolean emfcompat$emptyPlantSite;
+
     /**
      * With the option on, a click that one of the gestures answers is held back: the hand goes to its
      * place first and the click is let through when it gets there (it comes this way again, marked).
@@ -147,14 +150,15 @@ public class GestureInteractionMixin {
 
     @Inject(method = "useItemOn", at = @At("HEAD"))
     private void emfcompat$beforeBlock(LocalPlayer player, InteractionHand hand, BlockHitResult result, CallbackInfoReturnable<InteractionResult> cir) {
+        emfcompat$emptyPlantSite = player.level().getBlockState(result.getBlockPos().above()).isAir();
         emfcompat$used = player.getItemInHand(hand).copy();
     }
 
     @Inject(method = "useItemOn", at = @At("RETURN"))
     private void emfcompat$planted(LocalPlayer player, InteractionHand hand, BlockHitResult result, CallbackInfoReturnable<InteractionResult> cir) {
         if (!cir.getReturnValue().consumesAction() || !(emfcompat$used.getItem() instanceof BlockItem seed)) return;
-        if (HandTo.plants(seed))
-        {
+        if (emfcompat$emptyPlantSite && HandTo.plants(seed)
+                && player.level().getBlockState(result.getBlockPos().above()).is(seed.getBlock())) {
             HandTo.done(player, HandTo.SEED, result.getLocation(), hand == InteractionHand.MAIN_HAND);
             strm.touchnmotion.net.ClientHands.act(strm.touchnmotion.net.HandsAct.SEED, null, result.getLocation(), hand == InteractionHand.MAIN_HAND);
         }

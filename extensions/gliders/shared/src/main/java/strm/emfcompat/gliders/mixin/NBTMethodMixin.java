@@ -26,8 +26,8 @@ public class NBTMethodMixin {
         if (!"abilities.flying".equals(key.trim())) return;
         if (!FlightAnimationSupport.isPackFlightAware()) return;
         if (GlidingState.isCurrentEmfEntityInFlightPose()) {
-            // Pretend abilities.flying == 1: true only when the animation expects "1".
-            cir.setReturnValue("1".equals(expected.trim()));
+            Boolean matches = FlightAnimationSupport.matchesFlying(expected);
+            if (matches != null) cir.setReturnValue(matches);
         }
     }
 }

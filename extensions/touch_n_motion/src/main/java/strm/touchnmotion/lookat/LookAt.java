@@ -183,8 +183,10 @@ public final class LookAt implements InteractionProvider {
         boolean still = player.isPassenger() ? player.getVehicle().getDeltaMovement().horizontalDistanceSqr() < .0004 : Body.planted(player);
         boolean acted = looked || !still || strm.touchnmotion.platform.Platform.swinging(player) || player.isUsingItem()
                 || slot != state.lastSlot || crouching != state.lastCrouching;
-        state.lastYaw = yRot;
-        state.lastPitch = xRot;
+        if (looked) {
+            state.lastYaw = yRot;
+            state.lastPitch = xRot;
+        }
         state.lastSlot = slot;
         state.lastCrouching = crouching;
         if (acted || state.idleSince == 0) state.idleSince = now;

@@ -149,6 +149,11 @@ public final class HorseRide implements InteractionProvider {
             MountShape shape = MountShapes.of(horse);
             state.legs = MountMath.legs(shape.riderHalfWidth());
             state.reins = MountMath.reinsScale(shape.riderHalfWidth());
+        } else {
+            state.legs[0] = LEG_X;
+            state.legs[1] = LEG_ROLL;
+            state.legs[2] = 0f;
+            state.reins = 1f;
         }
         state.weight += (1f - state.weight) * Smoothing.follow(dt, 0.2);
         Riders.carried(player);

@@ -84,6 +84,7 @@ for name, hand in [('acquire', 'RIGHT_ARM'), ('crouch', 'RIGHT_ARM'), ('other-ha
     assert all(m['interaction'][hand].get('owner') == 'TransportGrip' and
                m['interaction'][hand]['weight'] > .99 for m in by_phase[name][-5:]), name
 for name in ['release', 'smooth-release']:
+    assert len(by_phase[name]) >= 5, name
     assert all(max(m['interaction'][h]['weight'] for h in ['LEFT_ARM', 'RIGHT_ARM']) < .001
                for m in by_phase[name][-5:]), name
 assert any(m['interaction']['LEFT_ARM'].get('releasing') for m in by_phase['smooth-release'])

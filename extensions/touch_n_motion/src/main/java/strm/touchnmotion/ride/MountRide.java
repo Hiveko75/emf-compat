@@ -63,7 +63,7 @@ public final class MountRide {
             if (mount != null) state.legs = MountMath.legs(MountShapes.of(mount).riderHalfWidth());
             state.weight += ((mount != null ? 1f : 0f) - state.weight) * Smoothing.follow(dt, SETTLE_SECONDS);
         }
-        if (state.weight < 1e-3f || !player.isPassenger()) return;
+        if (state.weight < 1e-3f || mount == null) return;
         ModelPart r = parts.apply("right_leg"), l = parts.apply("left_leg");
         if (r == null || l == null) return;
         float w = state.weight, hip = state.legs[0], roll = state.legs[1], forward = state.legs[2];

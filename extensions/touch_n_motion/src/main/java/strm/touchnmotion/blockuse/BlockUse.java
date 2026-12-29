@@ -277,6 +277,7 @@ public final class BlockUse implements InteractionProvider {
                 boolean still = strm.touchnmotion.interaction.Anchor.speed(player) <= SLOW_BELOW || holding;
                 BlockPos oldPos = state.pos;
                 BlockTarget oldTarget = state.target;
+                Object oldSnapshot = state.last;
                 spot = still ? look(player, state, holding) : null;
                 if (spot != null && state.target != null && state.target.supportSurface(player.level().getBlockState(state.pos)) != null)
                     state.tableUntil = now + 350_000_000L;
@@ -286,6 +287,7 @@ public final class BlockUse implements InteractionProvider {
                             && SubLevels.toWorld(player.level(), oldPos, Vec3.atCenterOf(oldPos)).distanceTo(player.position()) < 2) {
                         state.pos = oldPos;
                         state.target = oldTarget;
+                        state.last = oldSnapshot;
                         state.tableUnloading = true;
                         spot = oldTarget.hover(player, oldPos, oldBlock, new BlockHitResult(Vec3.atCenterOf(oldPos), net.minecraft.core.Direction.UP, oldPos, false));
                     }
@@ -707,7 +709,7 @@ public final class BlockUse implements InteractionProvider {
     /** A train driver's grips as this frame's hands go to them, {right, left} in the model's space; {@code null} when not driving. */
     public static Vector3f[] trainGrips(UUID uuid) {
         State state = STATES.fresh(uuid);
-        if (state == null || state.target != TrainControls.TARGET || !state.support) return null;
+        if (state == null || !state.shown || state.target != TrainControls.TARGET || !state.support) return null;
         return state.right ? new Vector3f[]{new Vector3f(state.grip), new Vector3f(state.supportGrip)}
                 : new Vector3f[]{new Vector3f(state.supportGrip), new Vector3f(state.grip)};
     }

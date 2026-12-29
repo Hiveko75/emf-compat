@@ -25,7 +25,8 @@ public class FlightNbtMethodMixin {
         if (!"abilities.flying".equals(key.trim())) return;
         if (!FlightAnimationSupport.isPackFlightAware()) return;
         if (FlightCompat.isCurrentEmfEntityJetpackFlying()) {
-            cir.setReturnValue("1".equals(expected.trim()));
+            Boolean matches = FlightAnimationSupport.matchesFlying(expected);
+            if (matches != null) cir.setReturnValue(matches);
         }
     }
 }

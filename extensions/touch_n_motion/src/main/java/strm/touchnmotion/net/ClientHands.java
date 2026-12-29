@@ -83,7 +83,9 @@ public final class ClientHands {
         boolean up = ownMenu();
         int id = up ? mc.player.containerMenu.containerId : -1;
         if (up && (!menuUp || id != menuId)) {
-            menuPos = used != null && mc.level != null && mc.level.getGameTime() - usedAt <= OPENED_TICKS ? used : null;
+            menuPos = used != null && mc.level != null && mc.level.getGameTime() >= usedAt
+                    && mc.level.getGameTime() - usedAt <= OPENED_TICKS ? used : null;
+            used = null;
             MENU_WORK.clear();
             slots = List.of();
         }

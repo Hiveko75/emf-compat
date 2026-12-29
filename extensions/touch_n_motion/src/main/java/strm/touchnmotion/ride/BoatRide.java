@@ -209,12 +209,17 @@ public final class BoatRide implements InteractionProvider {
         }
         // Aiming a boat's cannon the hands leave the paddles for its breech, and go round with it.
         Vec3[] breech = CannonAim.grips(boat, player, partial, context.now());
-        if (breech != null) state.breech = breech;
+        Vec3 origin = boat.getPosition(partial);
+        float heading = (float) Math.toRadians(Mth.lerp(partial, boat.yRotO, boat.getYRot()));
+        if (breech != null) {
+            state.breech = new Vec3[]{breech[0].subtract(origin).yRot(heading),
+                    breech[1].subtract(origin).yRot(heading)};
+        }
         state.aim += ((breech != null ? 1f : 0f) - state.aim) * Smoothing.follow(dt, AIM_SECONDS);
         float aim = state.breech == null ? 0f : Ease.smooth(state.aim);
         if (aim > 1e-3f) {
-            right = right.lerp(state.breech[0], aim);
-            left = left.lerp(state.breech[1], aim);
+            right = right.lerp(origin.add(state.breech[0].yRot(-heading)), aim);
+            left = left.lerp(origin.add(state.breech[1].yRot(-heading)), aim);
             rightAt = Body.model(frame, right);
             leftAt = Body.model(frame, left);
         }

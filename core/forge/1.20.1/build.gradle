@@ -129,3 +129,5 @@ idea {
         downloadJavadoc = true
     }
 }
+
+sourceSets.main.java.srcDir('../../shared/src/main/java')
