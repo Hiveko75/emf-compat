@@ -107,3 +107,5 @@ publishing {
 }
 
 sourceSets.client.java.srcDir('../shared/src/main/java')
+
+sourceSets.client.java.srcDir('../../shared/src/main/java')

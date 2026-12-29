@@ -36,8 +36,7 @@ public final class TakeASeatAnimationHook extends EMFAnimationApi.EMFAnimationHo
 
     private static final String POSE_SOURCE = "takeaseat";
 
-    private static final ThreadLocal<Map<EMFModelPartVanilla, PoseSnapshot>> SNAPSHOTS =
-            ThreadLocal.withInitial(HashMap::new);
+    private static final SeatCapture<EMFModelPartVanilla, PoseSnapshot> SNAPSHOTS = new SeatCapture<>();
 
     private TakeASeatAnimationHook() {
     }
@@ -54,14 +53,12 @@ public final class TakeASeatAnimationHook extends EMFAnimationApi.EMFAnimationHo
     public boolean onAnimationStart(AnimationContext context, boolean isCancelledByHook) {
         try {
             // Never cancels the animation: the head is supposed to keep playing it.
-            SNAPSHOTS.get().clear();
+            SNAPSHOTS.discard();
 
             if (!FabricLoader.getInstance().isModLoaded("takeaseat")) return true;
 
-            EMFEntityRenderState state = context.activeState();
-            if (state == null || state.isFirstPersonHand()) return true;
-            if (!(state.emfEntity() instanceof Entity entity)) return true;
-            if (!(entity instanceof AbstractClientPlayer player)) return true;
+            AbstractClientPlayer player = playerIn(context.activeState());
+            if (player == null) return true;
             if (!TakeASeatEMFCompatClient.isEnabled()) {
                 PoseManager.clearPoses(player.getUUID(), POSE_SOURCE);
                 return true;
@@ -81,53 +78,54 @@ public final class TakeASeatAnimationHook extends EMFAnimationApi.EMFAnimationHo
             EMFModelPartRoot root = context.animatingModelRoot();
             if (!root.modelName.toString().startsWith("player")) return true;
 
-            Map<EMFModelPartVanilla, PoseSnapshot> snaps = SNAPSHOTS.get();
-            Map<String, PoseSnapshot> savedParts = new HashMap<>();
-            for (Map.Entry<String, EMFModelPartVanilla> entry : root.getAllVanillaPartsByNameEMF().entrySet()) {
-                String name = entry.getKey();
-                if ("head".equals(name) || "hat".equals(name)) continue;
-                PoseSnapshot snap = new PoseSnapshot(entry.getValue());
-                savedParts.put(name, snap);
-                snaps.put(entry.getValue(), snap);
-            }
-
-            if (!savedParts.isEmpty()) {
-                PoseManager.savePoses(
-                        player.getUUID(),
-                        POSE_SOURCE,
-                        new SavedPoses(null, null, savedParts),
-                        false
-                );
-            }
+            capture(root, player);
             return true;
         } catch (Throwable t) {
             // A throw out of an EMF hook makes EMF drop the model's animations until resources reload.
+            SNAPSHOTS.discard();
             emfcompat$failed(t);
             return true;
+        }
+    }
+
+    private static AbstractClientPlayer playerIn(EMFEntityRenderState state) {
+        if (state == null || state.isFirstPersonHand()) return null;
+        if (!(state.emfEntity() instanceof Entity entity)) return null;
+        return entity instanceof AbstractClientPlayer player ? player : null;
+    }
+
+    private static void capture(EMFModelPartRoot root, AbstractClientPlayer player) {
+        Map<String, PoseSnapshot> savedParts = new HashMap<>();
+        SNAPSHOTS.capture(root.getAllVanillaPartsByNameEMF(), PoseSnapshot::new, savedParts);
+        if (!savedParts.isEmpty()) {
+            PoseManager.savePoses(
+                    player.getUUID(),
+                    POSE_SOURCE,
+                    new SavedPoses(null, null, savedParts),
+                    false
+            );
         }
     }
 
     @Override
     public void onAnimationEnd(AnimationContext context, boolean wasCancelledByHook) {
         try {
-            if (!TakeASeatEMFCompatClient.isEnabled()) return;
-            Map<EMFModelPartVanilla, PoseSnapshot> snaps = SNAPSHOTS.get();
-            if (snaps.isEmpty()) return;
-
-            snaps.forEach((part, snap) -> snap.apply(part));
+            if (!TakeASeatEMFCompatClient.isEnabled()) {
+                SNAPSHOTS.discard();
+                return;
+            }
+            SNAPSHOTS.restore((part, snap) -> snap.apply(part));
         } catch (Throwable t) {
-            // A throw out of an EMF hook makes EMF drop the model's animations until resources reload.
+            SNAPSHOTS.discard();
             emfcompat$failed(t);
-        } finally {
-            SNAPSHOTS.remove();
         }
     }
 
-    private static boolean emfcompat$failureLogged;
+    private static final java.util.concurrent.atomic.AtomicBoolean FAILURE_LOGGED =
+            new java.util.concurrent.atomic.AtomicBoolean();
 
     private static void emfcompat$failed(Throwable t) {
-        if (emfcompat$failureLogged) return;
-        emfcompat$failureLogged = true;
+        if (!FAILURE_LOGGED.compareAndSet(false, true)) return;
         org.slf4j.LoggerFactory.getLogger("emf_compat").warn("[EMF Compat] {} failed; skipped so EMF keeps animating the model",
                 TakeASeatAnimationHook.class.getSimpleName(), t);
     }

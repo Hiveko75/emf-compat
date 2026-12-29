@@ -130,12 +130,30 @@ class PoseTransitionTest {
         pose(new PoseSnapshot(target));
         assertEquals(yaw + (-1.5f - yaw) * STEP, live.yRot, EPS);
         assertEquals(roll + (.25f - roll) * STEP, live.zRot, EPS);
-        frame(3);
         roll = live.zRot;
+        frame(3);
         live.zRot = 0;
         target.zRot = -1.5f;
         pose(new PoseSnapshot(target));
         assertEquals(roll + (-1.5f - roll) * STEP, live.zRot, EPS);
+    }
+
+    @Test
+    void largeVerticalAndDepthCutsCarryOverTheVisiblePivot() {
+        ModelPart target = part(0, 0);
+        target.y = 4;
+        target.z = -4;
+        pose(new PoseSnapshot(target));
+        float height = live.y;
+        frame(2);
+        target.y = -4;
+        pose(new PoseSnapshot(target));
+        assertEquals(height + (-4 - height) * STEP, live.y, EPS);
+        float depth = live.z;
+        frame(3);
+        target.z = 4;
+        pose(new PoseSnapshot(target));
+        assertEquals(depth + (4 - depth) * STEP, live.z, EPS);
     }
 
     @Test

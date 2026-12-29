@@ -59,11 +59,11 @@ public final class CarryOnAnimationHook extends EMFAnimationApi.EMFAnimationHook
         }
     }
 
-    private static boolean emfcompat$failureLogged;
+    private static final java.util.concurrent.atomic.AtomicBoolean FAILURE_LOGGED =
+            new java.util.concurrent.atomic.AtomicBoolean();
 
     private static void emfcompat$failed(Throwable t) {
-        if (emfcompat$failureLogged) return;
-        emfcompat$failureLogged = true;
+        if (!FAILURE_LOGGED.compareAndSet(false, true)) return;
         org.slf4j.LoggerFactory.getLogger("emf_compat").warn("[EMF Compat] {} failed; skipped so EMF keeps animating the model",
                 CarryOnAnimationHook.class.getSimpleName(), t);
     }
