@@ -28,6 +28,16 @@ class AnalysisConfigurationTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 configure.coverage("core/fabric/26.4")
 
+    def test_new_java_suites_require_nonempty_reports(self):
+        for folder in ("extensions/equipments/neoforge/1.21.1", "extensions/touch_n_motion"):
+            with self.subTest(folder=folder), patch.object(configure.ET, "parse") as parse:
+                counter = parse.return_value.find.return_value
+                counter.attrib = {"covered": "0"}
+                with self.assertRaises(ValueError):
+                    configure.coverage(folder)
+                counter.attrib = {"covered": "1"}
+                self.assertEqual("sonar-jacoco.xml", configure.coverage(folder).name)
+
     def test_empty_metadata_fails(self):
         with patch.object(configure.Path, "read_text", return_value="[]"):
             with self.assertRaises(ValueError):
