@@ -140,6 +140,19 @@ def show_plan(planned, skipped, problems, show_payload):
         print(f"  PROBLEM: {p}")
 
 
+def upload_plan(planned, token):
+    print(f"\nuploading {len(planned)} versions…")
+    for mod, jar, changelog in planned:
+        try:
+            version_id = upload(build_payload(mod, changelog), jar, token)
+            print(f'  ok   {mod["name"]} {mod["loader"]} {mod["game_version"]} → {version_id}')
+        except urllib.error.HTTPError as e:
+            print(f'  FAIL {mod["name"]} {mod["loader"]} {mod["game_version"]}: HTTP {e.code} {e.read()[:300]!r}')
+            return 1
+        time.sleep(1)  # Modrinth allows 300 requests a minute; no reason to crowd it
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--upload", action="store_true", help="actually upload (needs MODRINTH_TOKEN)")
@@ -181,16 +194,7 @@ def main() -> int:
         print("\ndry run: nothing was sent. Add --upload (and MODRINTH_TOKEN) to publish.")
         return 0
 
-    print(f"\nuploading {len(planned)} versions…")
-    for mod, jar, changelog in planned:
-        try:
-            version_id = upload(build_payload(mod, changelog), jar, token)
-            print(f'  ok   {mod["name"]} {mod["loader"]} {mod["game_version"]} → {version_id}')
-        except urllib.error.HTTPError as e:
-            print(f'  FAIL {mod["name"]} {mod["loader"]} {mod["game_version"]}: HTTP {e.code} {e.read()[:300]!r}')
-            return 1
-        time.sleep(1)  # Modrinth allows 300 requests a minute; no reason to crowd it
-    return 0
+    return upload_plan(planned, token)
 
 
 if __name__ == "__main__":

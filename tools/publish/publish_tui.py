@@ -201,6 +201,34 @@ def verify_sites(win, use, tokens, stored, notes, save):
     return None
 
 
+def draw_login(win, field, tokens, use, notes, save, hints):
+    win.erase()
+    title(win, "EMF Compat publisher")
+    put(win, 2, 2, "Tick the sites to publish to (Space); paste a token where none came from Keychain.")
+    for i, s in enumerate(SITES):
+        y = 4 + i * 3
+        put(win, y, 2, f"[{'x' if use[s] else ' '}] {s:11}", curses.A_BOLD if i == field else curses.A_DIM)
+        put(win, y, 18, "•" * min(len(tokens[s]), 56) or "-", 0 if tokens[s] else curses.A_DIM)
+        text, colour = notes[s]
+        put(win, y + 1, 18, text or hints[s], curses.color_pair(colour) if text else curses.A_DIM)
+    put(win, 11, 2, f"[{'x' if save else ' '}] Save new tokens to Keychain (Ctrl+K)")
+    footer(win, " Tab: field  Space: site on/off  Enter: sign in  Ctrl+U: clear  Ctrl+K: save  Esc ")
+    win.move(4 + field * 3, 18 + min(len(tokens[SITES[field]]), 56))
+    win.refresh()
+
+
+def selection_ready(site, use, tokens, notes):
+    if not any(use.values()):
+        notes[site] = ("Tick at least one site (Space).", 3)
+        return False
+    if any(use[s] and not tokens[s] for s in SITES):
+        for s in SITES:
+            if use[s] and not tokens[s]:
+                notes[s] = ("Ticked, but no token: paste one or untick the site.", 3)
+        return False
+    return True
+
+
 def login(win) -> dict[str, str] | None:
     """Tokens of the sites to publish to, checked; None if the user left."""
     tokens = {s: keychain_read(s) for s in SITES}
@@ -214,19 +242,7 @@ def login(win) -> dict[str, str] | None:
              "CurseForge": "CurseForge account settings - API Tokens"}
     curses.curs_set(1)
     while True:
-        win.erase()
-        title(win, "EMF Compat publisher")
-        put(win, 2, 2, "Tick the sites to publish to (Space); paste a token where none came from Keychain.")
-        for i, s in enumerate(SITES):
-            y = 4 + i * 3
-            put(win, y, 2, f"[{'x' if use[s] else ' '}] {s:11}", curses.A_BOLD if i == field else curses.A_DIM)
-            put(win, y, 18, "•" * min(len(tokens[s]), 56) or "-", 0 if tokens[s] else curses.A_DIM)
-            text, colour = notes[s]
-            put(win, y + 1, 18, text or hints[s], curses.color_pair(colour) if text else curses.A_DIM)
-        put(win, 11, 2, f"[{'x' if save else ' '}] Save new tokens to Keychain (Ctrl+K)")
-        footer(win, " Tab: field  Space: site on/off  Enter: sign in  Ctrl+U: clear  Ctrl+K: save  Esc ")
-        win.move(4 + field * 3, 18 + min(len(tokens[SITES[field]]), 56))
-        win.refresh()
+        draw_login(win, field, tokens, use, notes, save, hints)
         ch = read_key(win)
         site = SITES[field]
         if ch is None:
@@ -240,13 +256,7 @@ def login(win) -> dict[str, str] | None:
         elif ch == " ":
             use[site] = not use[site]
         elif ch in ("\n", "\r", curses.KEY_ENTER):
-            if not any(use.values()):
-                notes[site] = ("Tick at least one site (Space).", 3)
-                continue
-            if any(use[s] and not tokens[s] for s in SITES):
-                for s in SITES:
-                    if use[s] and not tokens[s]:
-                        notes[s] = ("Ticked, but no token: paste one or untick the site.", 3)
+            if not selection_ready(site, use, tokens, notes):
                 continue
             curses.curs_set(0)
             ok = verify_sites(win, use, tokens, stored, notes, save)
@@ -312,39 +322,47 @@ def number(version: str) -> tuple:
     return tuple(int(p) if p.isdigit() else 0 for p in version.split("."))
 
 
+def draw_row(win, i, a, cursor):
+    cells = []
+    for s in ACTIVE:
+        if a.count(s, NO_PROJECT) == len(a.versions):
+            cells.append(f'{"no project":>16}{"":3}')
+        else:
+            problems = a.count(s, PROBLEM)
+            cells.append(f'{a.count(s, NEW):>5}{a.count(s, PUBLISHED):>11}{" !!" if problems else "":3}')
+    line = f'{a.short:24}{"".join(cells)}{len(a.ticked()):>7}'
+    attr = curses.A_REVERSE if i == cursor else 0
+    if a.unpublished or any(a.count(s, PROBLEM) for s in ACTIVE):
+        attr |= curses.color_pair(3)
+    elif any(a.count(s, NEW) for s in ACTIVE):
+        attr |= curses.color_pair(1)
+    put(win, 4 + i, 2, line, attr)
+
+
+def draw_list(win, addons, sites, errors, cursor):
+    win.erase()
+    title(win, "EMF Compat publisher   sites: " + ", ".join(sites))
+    put(win, 2, 2, f'{"":24}' + "".join(f"{s:^19}" for s in ACTIVE), curses.A_DIM)
+    put(win, 3, 2, f'{"addon":24}' + f'{"new":>5}{"up to date":>11}{"":3}' * len(ACTIVE) + f'{"ticked":>7}', curses.A_DIM)
+    for i, a in enumerate(addons):
+        draw_row(win, i, a, cursor)
+    y = 5 + len(addons)
+    put(win, y, 2, f"Ticked for upload: {sum(len(a.ticked()) for a in addons)} files   (!! - cannot go, see the addon)")
+    put(win, y + 1, 2, "new / up to date: current builds missing from / already on the site", curses.A_DIM)
+    for n in NOTICES:
+        y += 1
+        put(win, y, 2, n, curses.color_pair(4))
+    for e in errors[:3]:
+        y += 1
+        put(win, y, 2, e, curses.color_pair(3))
+    footer(win, " ↑↓: move  Space: tick addon  Enter: open  P: publish  R: reload  Q: quit ")
+    win.refresh()
+
+
 def addon_list(win, addons: list[Addon], sites: dict[str, str], errors: list[str]) -> str:
     cursor = 0
     while True:
-        win.erase()
-        title(win, "EMF Compat publisher   sites: " + ", ".join(sites))
-        put(win, 2, 2, f'{"":24}' + "".join(f"{s:^19}" for s in ACTIVE), curses.A_DIM)
-        put(win, 3, 2, f'{"addon":24}' + f'{"new":>5}{"up to date":>11}{"":3}' * len(ACTIVE) + f'{"ticked":>7}', curses.A_DIM)
-        for i, a in enumerate(addons):
-            cells = []
-            for s in ACTIVE:
-                if a.count(s, NO_PROJECT) == len(a.versions):
-                    cells.append(f'{"no project":>16}{"":3}')
-                else:
-                    problems = a.count(s, PROBLEM)
-                    cells.append(f'{a.count(s, NEW):>5}{a.count(s, PUBLISHED):>11}{" !!" if problems else "":3}')
-            line = f'{a.short:24}{"".join(cells)}{len(a.ticked()):>7}'
-            attr = curses.A_REVERSE if i == cursor else 0
-            if a.unpublished or any(a.count(s, PROBLEM) for s in ACTIVE):
-                attr |= curses.color_pair(3)
-            elif any(a.count(s, NEW) for s in ACTIVE):
-                attr |= curses.color_pair(1)
-            put(win, 4 + i, 2, line, attr)
-        y = 5 + len(addons)
-        put(win, y, 2, f"Ticked for upload: {sum(len(a.ticked()) for a in addons)} files   (!! - cannot go, see the addon)")
-        put(win, y + 1, 2, "new / up to date: current builds missing from / already on the site", curses.A_DIM)
-        for n in NOTICES:
-            y += 1
-            put(win, y, 2, n, curses.color_pair(4))
-        for e in errors[:3]:
-            y += 1
-            put(win, y, 2, e, curses.color_pair(3))
-        footer(win, " ↑↓: move  Space: tick addon  Enter: open  P: publish  R: reload  Q: quit ")
-        win.refresh()
+        draw_list(win, addons, sites, errors, cursor)
         ch = win.getch()
         if ch in (ord("q"), ord("Q"), 27):
             return "quit"
@@ -369,58 +387,85 @@ def addon_list(win, addons: list[Addon], sites: dict[str, str], errors: list[str
 
 # --- 3. one addon -----------------------------------------------------------------------------
 
-def addon_screen(win, addon: Addon, sites: dict[str, str]) -> None:
-    cursor, note = 0, ""
+def draw_details(win, v, y, h, w):
+    y += 2
+    put(win, y, 2, f'{"Dependency":30}{"type":12}' + ("on CurseForge" if "CurseForge" in ACTIVE else ""), curses.A_BOLD)
+    for d in v.mod["dependencies"]:
+        y += 1
+        line = f'{d["slug"]:28}{d["dependency_type"]:12}'
+        lost = "CurseForge" in ACTIVE and not d.get("cf_slug")
+        if "CurseForge" in ACTIVE:
+            line += d.get("cf_slug") or "- left out: no CurseForge slug"
+        put(win, y, 4, line, curses.color_pair(3) if lost else 0)
+    y += 2
+    put(win, y, 2, f'Changelog {v.mod["version_number"]}' + ("  (the same on both sites)" if len(ACTIVE) > 1 else ""), curses.A_BOLD)
+    for para in (v.changelog or "").splitlines():
+        for line in textwrap.wrap(para, max(20, w - 8)) or [""]:
+            y += 1
+            if y >= h - 2:
+                break
+            put(win, y, 4, line)
 
+
+def draw_addon(win, addon, cursor, note):
+    win.erase()
+    h, w = win.getmaxyx()
+    title(win, addon.name)
+    put(win, 2, 2, "".join(f"{s:16}" for s in ACTIVE) + "version", curses.A_DIM)
+    for i, v in enumerate(addon.versions):
+        x = 2
+        for s in ACTIVE:
+            box = "[x]" if v.tick[s] else "[ ]" if v.state[s] == NEW else " - "
+            attr = curses.color_pair(COLOUR[v.state[s]]) | (curses.A_REVERSE if i == cursor else 0)
+            put(win, 3 + i, x, f"{box} {v.state[s]:11}", attr)
+            x += 16
+        put(win, 3 + i, x, v.label, curses.A_REVERSE if i == cursor else 0)
+    v = addon.versions[cursor]
+    y = 4 + len(addon.versions)
+    put(win, y, 2, "On the site now: " + "   ".join(
+        f"{s} {v.on_site[s] or '-'}" for s in ACTIVE if v.state[s] != NO_PROJECT), curses.A_DIM)
+    y += 1
+    put(win, y, 2, f"Jar: {v.mod['file']}", curses.A_DIM)
+    for s in ACTIVE:
+        if v.state[s] in (PROBLEM, NO_PROJECT):
+            y += 1
+            put(win, y, 2, f"{s}: {v.why[s]}", curses.color_pair(3))
+    draw_details(win, v, y, h, w)
+    if note:
+        put(win, h - 2, 2, note, curses.color_pair(3))
+    footer(win, " Space: both  M/C: one site  A: all  N: none  U: on CF already  P: publish  Esc "
+           if len(ACTIVE) > 1 else " Space: tick  A: all new  N: none  U: already there  P: publish  Esc: back ")
+    win.refresh()
+
+
+def select_versions(addon, v, ch):
     def toggle(v: Version, site: str) -> None:
         if v.state[site] == NEW:
             v.tick[site] = not v.tick[site]
 
-    while True:
-        win.erase()
-        h, w = win.getmaxyx()
-        title(win, addon.name)
-        put(win, 2, 2, "".join(f"{s:16}" for s in ACTIVE) + "version", curses.A_DIM)
-        for i, v in enumerate(addon.versions):
-            x = 2
-            for s in ACTIVE:
-                box = "[x]" if v.tick[s] else "[ ]" if v.state[s] == NEW else " - "
-                attr = curses.color_pair(COLOUR[v.state[s]]) | (curses.A_REVERSE if i == cursor else 0)
-                put(win, 3 + i, x, f"{box} {v.state[s]:11}", attr)
-                x += 16
-            put(win, 3 + i, x, v.label, curses.A_REVERSE if i == cursor else 0)
-        v = addon.versions[cursor]
-        y = 4 + len(addon.versions)
-        put(win, y, 2, "On the site now: " + "   ".join(
-            f"{s} {v.on_site[s] or '-'}" for s in ACTIVE if v.state[s] != NO_PROJECT), curses.A_DIM)
-        y += 1
-        put(win, y, 2, f"Jar: {v.mod['file']}", curses.A_DIM)
+    if ch == ord(" "):
         for s in ACTIVE:
-            if v.state[s] in (PROBLEM, NO_PROJECT):
-                y += 1
-                put(win, y, 2, f"{s}: {v.why[s]}", curses.color_pair(3))
-        y += 2
-        put(win, y, 2, f'{"Dependency":30}{"type":12}' + ("on CurseForge" if "CurseForge" in ACTIVE else ""), curses.A_BOLD)
-        for d in v.mod["dependencies"]:
-            y += 1
-            line = f'{d["slug"]:28}{d["dependency_type"]:12}'
-            lost = "CurseForge" in ACTIVE and not d.get("cf_slug")
-            if "CurseForge" in ACTIVE:
-                line += d.get("cf_slug") or "- left out: no CurseForge slug"
-            put(win, y, 4, line, curses.color_pair(3) if lost else 0)
-        y += 2
-        put(win, y, 2, f'Changelog {v.mod["version_number"]}' + ("  (the same on both sites)" if len(ACTIVE) > 1 else ""), curses.A_BOLD)
-        for para in (v.changelog or "").splitlines():
-            for line in textwrap.wrap(para, max(20, w - 8)) or [""]:
-                y += 1
-                if y >= h - 2:
-                    break
-                put(win, y, 4, line)
-        if note:
-            put(win, h - 2, 2, note, curses.color_pair(3))
-        footer(win, " Space: both  M/C: one site  A: all  N: none  U: on CF already  P: publish  Esc "
-               if len(ACTIVE) > 1 else " Space: tick  A: all new  N: none  U: already there  P: publish  Esc: back ")
-        win.refresh()
+            toggle(v, s)
+    elif ch in (ord("m"), ord("M")) and "Modrinth" in ACTIVE:
+        toggle(v, "Modrinth")
+    elif ch in (ord("c"), ord("C")) and "CurseForge" in ACTIVE:
+        toggle(v, "CurseForge")
+    elif ch in (ord("a"), ord("A")):
+        for x in addon.versions:
+            for s in ACTIVE:
+                x.tick[s] = x.state[s] == NEW
+    elif ch in (ord("n"), ord("N")):
+        for x in addon.versions:
+            for s in ACTIVE:
+                x.tick[s] = False
+
+
+def addon_screen(win, addon: Addon, sites: dict[str, str]) -> None:
+    cursor, note = 0, ""
+
+    while True:
+        draw_addon(win, addon, cursor, note)
+        v = addon.versions[cursor]
         ch = win.getch()
         note = ""
         if ch in (27, curses.KEY_LEFT, ord("q"), ord("Q")):
@@ -429,21 +474,6 @@ def addon_screen(win, addon: Addon, sites: dict[str, str]) -> None:
             cursor = max(0, cursor - 1)
         elif ch == curses.KEY_DOWN:
             cursor = min(len(addon.versions) - 1, cursor + 1)
-        elif ch == ord(" "):
-            for s in ACTIVE:
-                toggle(v, s)
-        elif ch in (ord("m"), ord("M")) and "Modrinth" in ACTIVE:
-            toggle(v, "Modrinth")
-        elif ch in (ord("c"), ord("C")) and "CurseForge" in ACTIVE:
-            toggle(v, "CurseForge")
-        elif ch in (ord("a"), ord("A")):
-            for x in addon.versions:
-                for s in ACTIVE:
-                    x.tick[s] = x.state[s] == NEW
-        elif ch in (ord("n"), ord("N")):
-            for x in addon.versions:
-                for s in ACTIVE:
-                    x.tick[s] = False
         elif ch in (ord("u"), ord("U")) and "CurseForge" in ACTIVE and v.state["CurseForge"] == NEW:
             # Already on CurseForge though CFWidget has not caught up (it caches): write it down, skip it from now on.
             cf.remember(v.project["cf_id"], (v.mod["loader"], v.mod["game_version"], v.mod["version_number"]))
@@ -459,6 +489,8 @@ def addon_screen(win, addon: Addon, sites: dict[str, str]) -> None:
                 continue
             if confirm(win, queue):
                 upload_all(win, queue, sites)
+        else:
+            select_versions(addon, v, ch)
 
 
 # --- 4. confirmation and upload ---------------------------------------------------------------

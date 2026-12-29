@@ -40,8 +40,26 @@ class FormattingTest(unittest.TestCase):
         self.assertEqual(["for(;;){a();b();}"], jfmt.split_statements("for(;;){a();b();}", []))
         self.assertEqual(["x;", "y"], jfmt.split_statements("x;y", []))
 
+    def test_invalid_destinations(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            outside = root / "Other.java"
+            outside.write_text("x=1;")
+            with patch.object(Path, "cwd", return_value=root / "src"), self.assertRaises(ValueError):
+                jfmt.java_source(outside)
+            with self.assertRaises(ValueError):
+                jfmt.java_source(root / "notes.txt")
+            (root / "directory.java").mkdir()
+            with self.assertRaises(ValueError):
+                jfmt.java_source(root / "directory.java")
+            with outside.open("wb") as target:
+                target.truncate(8 * 1024 * 1024 + 1)
+            with patch.object(Path, "cwd", return_value=root.resolve()), self.assertRaises(ValueError):
+                jfmt.java_source(outside)
+
     def test_unsafe_changes_never_reach_disk(self):
         with tempfile.TemporaryDirectory() as tmp:
+            self.enterContext(patch.object(Path, "cwd", return_value=Path(tmp).resolve()))
             path = Path(tmp) / "Sample.java"
             path.write_text("x=1;")
             with patch.object(jfmt, "tidy", return_value="x = 2;"):

@@ -9,10 +9,16 @@ OPS = r">>>=|<<=|>>=|==|!=|<=|>=|&&|\|\||\+=|-=|\*=|/=|%=|&=|\|=|\^=|->|="
 
 
 def quoted_end(src, start):
-    i = start + 1
-    while i < len(src) and src[i] != src[start]:
-        i += 2 if src[i] == "\\" else 1
-    return min(i + 1, len(src))
+    quote = src[start]
+    escaped = False
+    for i in range(start + 1, len(src)):
+        if escaped:
+            escaped = False
+        elif src[i] == "\\":
+            escaped = True
+        elif src[i] == quote:
+            return i + 1
+    return len(src)
 
 
 def segments(src):
@@ -61,6 +67,17 @@ def generic_start(code, i):
     return name[0].isupper() or name in ("static", "public", "private", "protected", "final")
 
 
+def space_comparison(code, i, out):
+    n, c = len(code), code[i]
+    while out and out[-1] in " \t":
+        out.pop()
+    out.append(f" {c} ")
+    i += 1
+    while i < n and code[i] in " \t":
+        i += 1
+    return i
+
+
 def angles(code):
     """Spaces round < and > where they compare; the brackets of a generic type are left alone."""
     out, open_generics, i, n = [], 0, 0, len(code)
@@ -72,12 +89,7 @@ def angles(code):
             i += width
             continue
         if c in "<>" and not (c == ">" and open_generics or c == "<" and generic_start(code, i)):
-            while out and out[-1] in " \t":
-                out.pop()
-            out.append(f" {c} ")
-            i += 1
-            while i < n and code[i] in " \t":
-                i += 1
+            i = space_comparison(code, i, out)
             continue
         if c == "<":
             open_generics += 1
@@ -200,15 +212,30 @@ def fmt(src):
     return out
 
 
+def java_source(name):
+    """Only edit regular Java sources within the invocation directory or this checkout."""
+    path = Path(name)
+    if path.suffix != ".java" or path.is_symlink():
+        raise ValueError("expected a Java source file")
+    path = path.resolve(strict=True)
+    if not path.is_file() or path.suffix != ".java":
+        raise ValueError("expected a regular Java file")
+    if not (path.is_relative_to(Path.cwd()) or path.is_relative_to(Path(__file__).resolve().parents[2])):
+        raise ValueError("path outside working directory and checkout")
+    if path.stat().st_size > 8 * 1024 * 1024:
+        raise ValueError("Java source exceeds 8 MiB")
+    return path
+
+
 def main(paths):
     changed = 0
     for name in paths:
-        path = Path(name)
-        src = path.read_text(encoding="utf-8")
         try:
+            path = java_source(name)
+            src = path.read_text(encoding="utf-8")
             out = fmt(src)
-        except ValueError as e:
-            print("SKIP", path, e)
+        except (ValueError, OSError) as e:
+            print("SKIP", name, e)
             continue
         if out != src:
             path.write_text(out, encoding="utf-8")
