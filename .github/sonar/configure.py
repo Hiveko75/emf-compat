@@ -65,6 +65,7 @@ REQUIRED_SOURCES = {
         "ModBinding.java", "SimControls.java", "ShadowPass.java", "PlayerApis.java",
         "CannonMotion.java", "CuriosAccess.java", "BoardPicture.java", "TrainAccess.java",
         "WheelReading.java", "LeverAccess.java", "ThrottleEffort.java", "MenuChanges.java", "PlantGesture.java",
+        "PartInertia.java", "InertiaFrame.java", "CanopyExtent.java",
     },
     "extensions/equipments/neoforge/1.21.1": {"TextureLayout.java", "ShellPart.java"},
     "extensions/parcool/neoforge/1.21.1": {"ActionAccess.java", "CarryAccess.java"},
