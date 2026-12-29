@@ -82,6 +82,7 @@ REQUIRED_SOURCES = {
         "PaddleStroke.java", "TurnFooting.java", "FootGrounding.java", "ReachTarget.java", "LowReach.java",
         "BoatRide.java", "HandsDetails.java", "HandsState.java",
         "TerrainBalance.java", "LeverStep.java", "NeaCompat.java", "CannonAim.java",
+        "Gesture.java", "ShakeOff.java", "ButtonPress.java", "Fright.java", "LookAt.java", "Fishing.java",
         "SableAccess.java", "RopeAccess.java", "SubLevels.java", "AeronauticRopes.java",
         "PoseInertia.java", "PhysicsAssembler.java", "ClientWorld.java", "WheelAnchor.java", "CitadelParts.java",
     },
