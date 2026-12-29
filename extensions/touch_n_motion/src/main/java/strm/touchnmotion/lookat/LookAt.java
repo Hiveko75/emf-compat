@@ -93,7 +93,7 @@ public final class LookAt implements InteractionProvider {
     private LookAt() {
     }
 
-    private static final class State {
+    static final class State {
         final CameraMotion camera = new CameraMotion();
         int lastSlot = -1;
         boolean lastCrouching;
@@ -197,8 +197,21 @@ public final class LookAt implements InteractionProvider {
         }
         boolean reading = point != null;
         boolean steps = steps(player);
+        LivingEntity target = select(player, frame, state, reading || !idle, steps, now);
+        if (target != null) {
+            point = target.getEyePosition(strm.touchnmotion.platform.Platform.partialTick(true));
+            name = target.getName().getString();
+        }
+
+        follow(state, point == null ? null : aim(frame, point), target != null && steps, still, reading, dt);
+        context.decide(name != null ? "-> " + name + (Math.abs(state.turnTarget) > 1e-3f ? " turned" : "")
+                : state.weight.value > 0.02f || Math.abs(state.turn.value) > 0.02f ? "back" : "camera");
+    }
+
+    private static LivingEntity select(AbstractClientPlayer player, IKFrame frame, State state, boolean skip,
+                                       boolean steps, long now) {
         LivingEntity target = null;
-        if (reading || !idle || player.isSleeping()) {
+        if (skip || player.isSleeping()) {
             state.pickedAt = 0;
         } else if (now - state.pickedAt >= PICK_EVERY_NANOS) {
             target = pick(player, frame, state, steps ? NECK_YAW + TURN_LIMIT - TURN_SLACK : NECK_YAW);
@@ -208,15 +221,13 @@ public final class LookAt implements InteractionProvider {
             target = kept;
         }
         state.targetId = target == null ? -1 : target.getId();
-        if (target != null) {
-            point = target.getEyePosition(strm.touchnmotion.platform.Platform.partialTick(true));
-            name = target.getName().getString();
-        }
+        return target;
+    }
 
+    static void follow(State state, float[] aim, boolean turning, boolean still, boolean reading, double dt) {
         // The body's share: what the neck does not take easily, and only for a creature.
         float turnTo = 0f;
-        float[] aim = point == null ? null : aim(frame, point);
-        if (target != null && steps) {
+        if (turning && aim != null) {
             float round = aim[0] + state.turn.value;
             float want = Mth.clamp(round - Mth.clamp(round, -EASY_YAW, EASY_YAW), -TURN_LIMIT, TURN_LIMIT);
             turnTo = Math.abs(want - state.turnTarget) > TURN_SLACK ? want : state.turnTarget;
@@ -245,8 +256,6 @@ public final class LookAt implements InteractionProvider {
         // With the body turned the head has the further to come back: it takes its time.
         state.weight.update(aim != null ? 1f : 0f, aim != null ? ON : OFF * (1 + Math.abs(state.turn.value) / TURN_LIMIT), dt);
         state.reading += ((reading ? 1f : 0f) - state.reading) * strm.touchnmotion.interaction.Smoothing.follow(dt, 0.2);
-        context.decide(name != null ? "-> " + name + (Math.abs(state.turnTarget) > 1e-3f ? " turned" : "")
-                : state.weight.value > 0.02f || Math.abs(state.turn.value) > 0.02f ? "back" : "camera");
     }
 
     private static boolean steps(AbstractClientPlayer player) {
@@ -270,11 +279,7 @@ public final class LookAt implements InteractionProvider {
         net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
         for (LivingEntity e : player.level().getEntitiesOfClass(LivingEntity.class,
                 player.getBoundingBox().inflate(RANGE))) {
-            if (e == player || !e.isAlive() || e.isInvisible() || e.isSpectator() || !wanted(e)) continue;
-            // What the view is from, when that is not the player's own eyes, is no one to look at: a free
-            // camera is a player of its own in the world, standing wherever the view has been taken to.
-            if (e == minecraft.getCameraEntity() && e != minecraft.player) continue;
-            if (player.isPassengerOfSameVehicle(e) || e.hasPassenger(player) || player.hasPassenger(e)) continue;
+            if (!visibleTarget(player, e, minecraft)) continue;
             double distance = e.distanceTo(player);
             if (distance > RANGE) continue;
             float[] aim = aim(frame, e.getEyePosition());
@@ -290,10 +295,20 @@ public final class LookAt implements InteractionProvider {
         return best;
     }
 
+    private static boolean visibleTarget(AbstractClientPlayer player, LivingEntity e,
+                                         net.minecraft.client.Minecraft minecraft) {
+        if (e == player || !e.isAlive() || e.isInvisible() || e.isSpectator() || !wanted(e)) return false;
+        // A free camera can be a separate invisible player at the camera position.
+        if (e == minecraft.getCameraEntity() && e != minecraft.player) return false;
+        return !player.isPassengerOfSameVehicle(e) && !e.hasPassenger(player) && !player.hasPassenger(e);
+    }
+
     /** {yaw, pitch} of the head, model space, that points it at {@code point} in the world. */
     static float[] aim(IKFrame frame, Vec3 point) {
         Vector3f head = frame.relativeToJoint(point, new Vector3f(0, 0, 0));
         // Model pixels from the neck pivot; model forward is -z, down is +y.
+        // Coincident eyes have no direction. Normalizing zero would poison the springs.
+        if (head.lengthSquared() < 1e-12f) return new float[2];
         head.normalize();
         float yaw = (float) Math.atan2(-head.x, -head.z);
         float pitch = (float) Math.asin(Math.max(-1f, Math.min(1f, head.y)));

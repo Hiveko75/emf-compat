@@ -95,9 +95,9 @@ public final class Fright implements InteractionProvider {
 
     private static final Deque<Heard> HEARD = new ArrayDeque<>();
     private static long heardCount;
-    private static boolean listening;
+    private boolean listening;
 
-    private static final class State {
+    static final class State {
         int level;
         long since, lastAt, number;
         /** Frights lately, fading: the more, the less the next one is. */
@@ -156,9 +156,8 @@ public final class Fright implements InteractionProvider {
     }
 
     /** The game's sounds, as they are played: the ones that frighten are kept for a moment for every player drawn. */
-    private static void listen() {
+    private void listen() {
         if (listening) return;
-        listening = true;
         // 26.4 gave the listener a fourth parameter (a flag); it is not needed here.
         //? if >=26.4 {
         /*Minecraft.getInstance().getSoundManager().addListener((sound, accessor, range, flag) -> heard(sound));
@@ -169,6 +168,7 @@ public final class Fright implements InteractionProvider {
         //? if <1.21 {
         /*Minecraft.getInstance().getSoundManager().addListener((sound, accessor) -> heard(sound));
         *///?}
+        listening = true;
     }
 
     private static void heard(SoundInstance sound) {
@@ -205,6 +205,17 @@ public final class Fright implements InteractionProvider {
         boolean able = !player.isSleeping() && !player.isSwimming() && !player.isFallFlying()
                 && (player.getPose() == Pose.STANDING || player.getPose() == Pose.CROUCHING);
 
+        react(state, player, able, now);
+        boolean planted = Body.planted(player);
+        if (!advance(state, now, able, planted)) {
+            context.decide("calm");
+            return;
+        }
+        orient(state, Body.model(context.frame(), state.source), planted, context.dt());
+        context.decide((state.level == FrightMotion.STRONG ? "terror" : state.level == FrightMotion.MEDIUM ? "scare" : "start") + (state.wary ? "" : " home"));
+    }
+
+    private static void react(State state, AbstractClientPlayer player, boolean able, long now) {
         Heard worst = null;
         int worstLevel = 0;
         synchronized (HEARD) {
@@ -235,16 +246,20 @@ public final class Fright implements InteractionProvider {
                         Math.round(worst.at.distanceTo(player.getEyePosition()) * 10) / 10.0);
             }
         }
-        float in = (float) ((now - state.since) / 1e9);
-        state.in = in;
-        boolean planted = Body.planted(player);
-        // Kept for its time; then the feet are sent home, and it is over when they are there and the jolt has run out.
-        state.wary = state.level > 0 && able && planted && in < FrightMotion.kept(state.level);
-        if (state.level > 0 && (!able || in >= FrightMotion.kept(state.level) && in >= FrightMotion.shake(state.level)
+    }
+
+    /** Feet, chest and arms must all settle before releasing a stance. */
+    private static boolean settled(State state, boolean planted) {
+        return state.in >= FrightMotion.kept(state.level) && state.in >= FrightMotion.shake(state.level)
                 && (state.feet.resting() || !planted) && state.stand < 0.02f
-                // ... and the chest and the arms have stopped swinging after the hips.
-                && Math.abs(state.chestBehindX) + Math.abs(state.chestBehindZ) + Math.abs(state.armsBehindX) + Math.abs(state.armsBehindZ) < 0.08f
-                && Math.abs(state.arms[2]) + Math.abs(state.arms[3]) < 0.6f)) state.level = 0;
+                && Math.abs(state.chestBehindX) + Math.abs(state.chestBehindZ)
+                + Math.abs(state.armsBehindX) + Math.abs(state.armsBehindZ) < 0.08f
+                && Math.abs(state.arms[2]) + Math.abs(state.arms[3]) < 0.6f;
+    }
+
+    static boolean advance(State state, long now, boolean able, boolean planted) {
+        state.in = (float) ((now - state.since) / 1e9);
+        if (state.level > 0 && (!able || settled(state, planted))) state.level = 0;
         if (state.level == 0) {
             state.pose = state.ahead = FrightMotion.Pose.NONE;
             state.wary = false;
@@ -252,11 +267,14 @@ public final class Fright implements InteractionProvider {
             java.util.Arrays.fill(state.chest, 0f);
             java.util.Arrays.fill(state.arms, 0f);
             state.chestBehindX = state.chestBehindZ = state.armsBehindX = state.armsBehindZ = 0f;
-            context.decide("calm");
-            return;
+            return false;
         }
+        state.wary = planted && state.in < FrightMotion.kept(state.level);
+        return true;
+    }
+
+    static void orient(State state, Vector3f to, boolean planted, double dt) {
         // Which way the sound is, level, against the body as it is drawn (forward is -z, the right is -x).
-        Vector3f to = Body.model(context.frame(), state.source);
         state.yaw = to.x * to.x + to.z * to.z < 16f ? 0f : Mth.clamp((float) Math.atan2(-to.x, -to.z), -ROUND_LIMIT, ROUND_LIMIT);
         float flat = (float) Math.sqrt(to.x * to.x + to.z * to.z);
         state.sx = flat < 4f ? 0f : to.x / flat;
@@ -264,12 +282,11 @@ public final class Fright implements InteractionProvider {
         // How far the soles have come to their stand: the body goes with them, never ahead. With no stand to take, the clock stands in for it.
         float far = new Vector3f(FrightMotion.foot(state.level, true, state.sx, state.sz))
                 .add(FrightMotion.foot(state.level, false, state.sx, state.sz)).mul(0.5f).length();
-        float stood = planted ? Mth.clamp(state.feet.mean().length() / far, 0f, 1f) : in < FrightMotion.kept(state.level) ? Mth.clamp(in / 0.3f, 0f, 1f) : 0f;
-        state.stand += (stood - state.stand) * strm.touchnmotion.interaction.Smoothing.follow(context.dt(), 0.14);
-        state.swing += ((planted ? state.feet.swing() : 0f) - state.swing) * strm.touchnmotion.interaction.Smoothing.follow(context.dt(), 0.06);
-        state.pose = FrightMotion.pose(state.level, in, state.stand, state.swing, state.sz);
-        state.ahead = FrightMotion.pose(state.level, in + LEAN_LAG, state.stand, state.swing, state.sz);
-        context.decide((state.level == FrightMotion.STRONG ? "terror" : state.level == FrightMotion.MEDIUM ? "scare" : "start") + (state.wary ? "" : " home"));
+        float stood = planted ? Mth.clamp(state.feet.mean().length() / far, 0f, 1f) : state.in < FrightMotion.kept(state.level) ? Mth.clamp(state.in / 0.3f, 0f, 1f) : 0f;
+        state.stand += (stood - state.stand) * strm.touchnmotion.interaction.Smoothing.follow(dt, 0.14);
+        state.swing += ((planted ? state.feet.swing() : 0f) - state.swing) * strm.touchnmotion.interaction.Smoothing.follow(dt, 0.06);
+        state.pose = FrightMotion.pose(state.level, state.in, state.stand, state.swing, state.sz);
+        state.ahead = FrightMotion.pose(state.level, state.in + LEAN_LAG, state.stand, state.swing, state.sz);
     }
 
     /** The bow for the torso - asked for as it will be when the lean has caught up - and, in a terror, its share of the turn to the sound. The shudder is too quick for the lean: {@link #apply} lays it on directly. */
@@ -298,14 +315,7 @@ public final class Fright implements InteractionProvider {
         float hop = state.level == 0 ? 0f : FrightMotion.hop(state.level);
         float gather = state.level == 0 ? 0f : FrightMotion.gather(state.level);
         Vector3f mean;
-        if (state.leaps == null && state.wary && hop > 0f) {
-            // Only onto ground that is there: over an edge or against a wall the feet stay under the body and step, each step looked at.
-            ModelPart r = parts.apply("right_leg"), l = parts.apply("left_leg");
-            state.leaps = state.grounded && r != null && l != null && state.frame != null
-                    && strm.touchnmotion.torso.Stride.level(state.player, state.frame, r, new Vector3f(), right)
-                    && strm.touchnmotion.torso.Stride.level(state.player, state.frame, l, new Vector3f(), left);
-        }
-        if (state.wary && state.grounded && hop > 0f && state.in < gather + hop && Boolean.TRUE.equals(state.leaps)) {
+        if (willLeap(state, hop, gather, parts, right, left)) {
             // Gathering, the feet are still under the body; in the air both go to where they will land at once.
             float way = Mth.clamp((state.in - gather) / hop, 0f, 1f);
             way = way * way * (3f - 2f * way);
@@ -320,7 +330,25 @@ public final class Fright implements InteractionProvider {
         float carry = state.level == 0 ? 0f : FrightMotion.CARRY;
         float hipsX = mean.x * carry, hipsZ = mean.z * carry;
         if (carry > 0f && mean.lengthSquared() > 1e-4f) strm.touchnmotion.torso.PelvisFollow.shift(parts, hipsX, hipsZ);
-        double dt = state.weightClock.tick();
+        follow(state, hipsX, hipsZ, state.weightClock.tick());
+    }
+
+    static boolean willLeap(State state, float hop, float gather, Function<String, ModelPart> parts,
+                            Vector3f right, Vector3f left) {
+        if (state.leaps == null && state.wary && hop > 0f) {
+            // Only onto ground that is there: over an edge or against a wall the feet stay under the body and step, each step looked at.
+            state.leaps = canLand(state, parts.apply("right_leg"), parts.apply("left_leg"), right, left);
+        }
+        return state.wary && state.grounded && hop > 0f && state.in < gather + hop && Boolean.TRUE.equals(state.leaps);
+    }
+
+    private static boolean canLand(State state, ModelPart r, ModelPart l, Vector3f right, Vector3f left) {
+        return state.grounded && r != null && l != null && state.frame != null
+                && strm.touchnmotion.torso.Stride.level(state.player, state.frame, r, new Vector3f(), right)
+                && strm.touchnmotion.torso.Stride.level(state.player, state.frame, l, new Vector3f(), left);
+    }
+
+    static void follow(State state, float hipsX, float hipsZ, double dt) {
         if (dt > 0) {
             after(state.chest, hipsX, hipsZ, CHEST_RATE, CHEST_DAMPED, dt);
             after(state.arms, hipsX, hipsZ, ARMS_RATE, ARMS_DAMPED, dt);
@@ -351,6 +379,15 @@ public final class Fright implements InteractionProvider {
     public static void apply(UUID uuid, Function<String, ModelPart> parts) {
         State state = STATES.fresh(uuid);
         if (state == null || state.level == 0 || !INSTANCE.isEnabled()) return;
+        poseParts(state, parts, effector -> InteractionRuntime.aim(uuid, effector) != null);
+        if (DebugLog.trace() && state.trace.due(40_000_000L)) {
+            var pose = state.pose;
+            var head = parts.apply("head");
+            LOGGER.info("[FrightTrace] level={} stand={} swing={} round={} headYaw={}", state.level, Math.round(state.stand * 100) / 100f, Math.round(state.swing * 100) / 100f, Math.round(pose.round() * 100) / 100f, head == null ? 0 : Math.round(Math.toDegrees(head.yRot)));
+        }
+    }
+
+    static void poseParts(State state, Function<String, ModelPart> parts, java.util.function.Predicate<Effector> busy) {
         FrightMotion.Pose pose = state.pose;
         ModelPart head = parts.apply("head"), hat = parts.apply("hat"), body = parts.apply("body");
         // The shudder: the torso twisted at the waist, the shoulders going round with it, the head and the legs left still.
@@ -367,7 +404,7 @@ public final class Fright implements InteractionProvider {
             arm.z = -x * sin + z * cos;
             arm.yRot += pose.yaw();
             // A hand at work is left on it.
-            if (InteractionRuntime.aim(uuid, Effector.arm(right)) != null) continue;
+            if (busy.test(Effector.arm(right))) continue;
             // Behind the hips, the arms hang back from where the body has gone: forward of it (-xRot) when it went back, to the right (+zRot) when it went left.
             arm.xRot += -pose.armsUp() + (right ? pose.against() : -pose.against()) - state.armsBehindZ * ARMS_BEND;
             arm.zRot += state.armsBehindX * ARMS_BEND;
@@ -376,7 +413,7 @@ public final class Fright implements InteractionProvider {
             arm.zRot += (right ? 1f : -1f) * pose.armsOut() + pose.sway();
         }
         if (head != null) {
-            if (InteractionRuntime.aim(uuid, Effector.HEAD) == null) {
+            if (!busy.test(Effector.HEAD)) {
                 float round = Mth.clamp(state.yaw * (1f - ROUND_TORSO), -1.2f, 1.2f);
                 head.yRot += pose.nod() + IKMath.wrap(round - head.yRot) * pose.round();
             }
@@ -385,21 +422,22 @@ public final class Fright implements InteractionProvider {
                 hat.xRot = head.xRot;
             }
         }
-        if (state.grounded && pose.crouch() > 0f) {
+        if (state.grounded) lift(parts, pose);
+    }
+
+    private static void lift(Function<String, ModelPart> parts, FrightMotion.Pose pose) {
+        if (pose.crouch() > 0f) {
             // The small crouch before the hop: everything above the legs comes down onto them, as in a sneak - there are no knees to bend.
             for (String name : new String[]{"head", "hat", "body", "right_arm", "left_arm"}) {
                 ModelPart part = parts.apply(name);
                 if (part != null) part.y += pose.crouch();
             }
         }
-        if (state.grounded && pose.hop() > 0f) {
+        if (pose.hop() > 0f) {
             for (String name : new String[]{"head", "hat", "body", "right_arm", "left_arm", "right_leg", "left_leg"}) {
                 ModelPart part = parts.apply(name);
                 if (part != null) part.y -= pose.hop();
             }
-        }
-        if (DebugLog.trace() && state.trace.due(40_000_000L)) {
-            LOGGER.info("[FrightTrace] level={} stand={} swing={} round={} headYaw={}", state.level, Math.round(state.stand * 100) / 100f, Math.round(state.swing * 100) / 100f, Math.round(pose.round() * 100) / 100f, head == null ? 0 : Math.round(Math.toDegrees(head.yRot)));
         }
     }
 }

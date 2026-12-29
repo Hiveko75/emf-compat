@@ -61,6 +61,7 @@ import java.util.function.Function;
 public final class Fishing implements InteractionProvider {
 
     public static final Fishing INSTANCE = new Fishing();
+    private static final boolean LINE_MOD = strm.touchnmotion.platform.Platform.isModLoaded("enchanted_fishing_line");
     public static final String KEY_ENABLED = "fishing.enabled", KEY_LINE = "fishing.lineOnTip";
     private static final Logger LOGGER = LoggerFactory.getLogger("EMFCompatFishing");
 
@@ -76,8 +77,6 @@ public final class Fishing implements InteractionProvider {
     private static final float UNDER = 2.2f;
     /** Radians: the free arm held out from the body, and how far it swings. */
     private static final float FREE_OUT = 0.3f, FREE_SWING = 0.55f;
-    /** The rod's tip against the arm that holds it, model pixels in the arm's own space (y runs down the arm, -z before it). */
-    private static final Vector3f TIP = new Vector3f(0f, 8.5f, -12f);
 
     private enum Phase { NONE, CAST, WAIT, BITE, HAUL }
 
@@ -344,17 +343,30 @@ public final class Fishing implements InteractionProvider {
         PoseRunner.aimArms(state.pose, parts, null, state.right ? owned : second, state.right ? second : owned);
         if (state.phase == Phase.NONE) return;
         if (state.frame != null) {
-            Vector3f tip = new Quaternionf().rotationZYX(rod.zRot, rod.yRot, rod.xRot).transform(new Vector3f(TIP)).add(rod.x, rod.y, rod.z);
-            state.tip = state.frame.jointWorld(tip).subtract(state.player.getPosition(strm.touchnmotion.platform.Platform.partialTick(false)));
+            state.tip = RodTip.offset(rod, state.frame, state.player.getPosition(strm.touchnmotion.platform.Platform.partialTick(false)));
         }
         if (DebugLog.trace() && state.trace.due(40_000_000L)) {
-            ModelPart body = parts.apply("body");
-            LOGGER.info("[FishTrace] phase={} hooked={} rodPitch={} rodYaw={} second={} bodyPitch={} bodyYaw={} bodyZ={} weight={} miss={}", state.phase, state.hooked,
-                    Math.round(Math.toDegrees(rod.xRot)), Math.round(Math.toDegrees(rod.yRot)), Math.round(second * 100) / 100f,
-                    body == null ? 0 : Math.round(Math.toDegrees(body.xRot)), body == null ? 0 : Math.round(Math.toDegrees(body.yRot)),
-                    body == null ? 0 : Math.round(body.z * 10) / 10f, Math.round(state.weight * 10) / 10f,
-                    Math.round(Body.tip(rod, 11f).distance(state.point) * 10) / 10f);
+            traceGrip(state, parts.apply("body"), rod, second);
         }
+    }
+
+    /** Tip in model pixels relative to the arm pivot, positive Y down the arm. */
+    static final class RodTip {
+        private RodTip() {}
+
+        static Vec3 offset(ModelPart rod, IKFrame frame, Vec3 origin) {
+            Vector3f tip = new Quaternionf().rotationZYX(rod.zRot, rod.yRot, rod.xRot)
+                    .transform(new Vector3f(0f, 8.5f, -12f)).add(rod.x, rod.y, rod.z);
+            return frame.jointWorld(tip).subtract(origin);
+        }
+    }
+
+    private static void traceGrip(State state, ModelPart body, ModelPart rod, float second) {
+        LOGGER.info("[FishTrace] phase={} hooked={} rodPitch={} rodYaw={} second={} bodyPitch={} bodyYaw={} bodyZ={} weight={} miss={}", state.phase, state.hooked,
+                Math.round(Math.toDegrees(rod.xRot)), Math.round(Math.toDegrees(rod.yRot)), Math.round(second * 100) / 100f,
+                body == null ? 0 : Math.round(Math.toDegrees(body.xRot)), body == null ? 0 : Math.round(Math.toDegrees(body.yRot)),
+                body == null ? 0 : Math.round(body.z * 10) / 10f, Math.round(state.weight * 10) / 10f,
+                Math.round(Body.tip(rod, 11f).distance(state.point) * 10) / 10f);
     }
 
     /**
@@ -369,5 +381,4 @@ public final class Fishing implements InteractionProvider {
         return player.getPosition(partial).add(state.tip);
     }
 
-    private static final boolean LINE_MOD = strm.touchnmotion.platform.Platform.isModLoaded("enchanted_fishing_line");
 }

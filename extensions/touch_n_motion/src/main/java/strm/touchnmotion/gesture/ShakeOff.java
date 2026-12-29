@@ -21,7 +21,39 @@ public final class ShakeOff extends Gesture {
     /** In it for this long to be worth shaking off, and out of it for this long before doing so, seconds. */
     private static final float SOAKED = 1.5f, OUT = .6f;
     private static final int WATER = 0, SNOW = 1, MUD = 2;
-    private static final class Exposure { float inside, outside; int kind; }
+    static final class Exposure {
+        private float inside;
+        private float outside;
+        private int kind;
+
+        /** Return the enabled-option key once per soak, on landing after the delay. */
+        String advance(float dt, boolean water, boolean snow, boolean mud, boolean grounded) {
+            if (water || snow || mud) {
+                inside += dt;
+                kind = mud ? MUD : snow ? SNOW : WATER;
+                outside = 0;
+            } else if (inside < SOAKED) {
+                inside = 0;
+            } else {
+                outside += dt;
+                if (outside >= OUT && grounded) {
+                    inside = 0;
+                    outside = 0;
+                    return key();
+                }
+                if (outside > 6) inside = 0;
+            }
+            return null;
+        }
+
+        private String key() {
+            return switch (kind) {
+                case MUD -> KEY_MUD;
+                case SNOW -> KEY_SNOW;
+                default -> KEY_WATER;
+            };
+        }
+    }
     /** Keep the main shake, then release; no separate hand brushing the clothing. */
     private static final float SECONDS = 1.75f, SHAKE = 1.55f;
 
@@ -62,20 +94,8 @@ public final class ShakeOff extends Gesture {
         // The game marks "in powder snow" only for a player it moves itself - our own. Another
         // player is placed where the server says, and the mark never comes: the block they stand in says it.
         boolean snow = player.isInPowderSnow || strm.touchnmotion.platform.Platform.blockAtFeet(player).is(Blocks.POWDER_SNOW);
-        boolean in = player.isInWater() || snow || player.getBlockStateOn().is(Blocks.MUD);
-        if (in) {
-            wet.inside += dt;
-            wet.kind = player.getBlockStateOn().is(Blocks.MUD) ? MUD : snow ? SNOW : WATER;
-            wet.outside = 0;
-        } else if (wet.inside >= SOAKED) {
-            wet.outside += dt;
-            if (wet.outside >= OUT && player.onGround()) {
-                wet.inside = wet.outside = 0;
-                if (isEnabled() && on(wet.kind == MUD ? KEY_MUD : wet.kind == SNOW ? KEY_SNOW : KEY_WATER)) trigger(player, wet.kind, null);
-            } else if (wet.outside > 6) wet.inside = 0;
-        } else {
-            wet.inside = 0;
-        }
+        String key = wet.advance(dt, player.isInWater(), snow, player.getBlockStateOn().is(Blocks.MUD), player.onGround());
+        if (key != null && isEnabled() && on(key)) trigger(player, wet.kind, null);
     }
 
     protected boolean ready(AbstractClientPlayer player) {

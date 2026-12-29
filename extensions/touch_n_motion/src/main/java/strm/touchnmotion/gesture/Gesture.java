@@ -80,20 +80,25 @@ public abstract class Gesture implements InteractionProvider {
         return strm.emfcompat.core.EMFCompatConfig.getBoolean(KEY_ACT_AFTER, false);
     }
 
-    private static boolean replaying;
+    private static final ThreadLocal<Boolean> REPLAY = new ThreadLocal<>();
 
     /** Whether the click now going through the game is one held back earlier, on its way at last. */
     public static boolean replaying() {
-        return replaying;
+        return Boolean.TRUE.equals(REPLAY.get());
     }
 
     /** Lets a held-back click through. */
     public static void replay(Runnable click) {
-        replaying = true;
+        // A nested game callback must not clear the outer replay guard.
+        if (replaying()) {
+            click.run();
+            return;
+        }
+        REPLAY.set(true);
         try {
             click.run();
         } finally {
-            replaying = false;
+            REPLAY.remove();
         }
     }
 
@@ -131,6 +136,40 @@ public abstract class Gesture implements InteractionProvider {
         Runnable deferred;
         public float level, work;
         float speed;
+
+        void cancel() {
+            back = true;
+            deferred = null;
+        }
+
+        void performWhenReady() {
+            if (level < .93f) return;
+            Runnable act = deferred;
+            deferred = null;
+            act.run();
+        }
+
+        void workFor(float dt, double seconds) {
+            work = Math.min(1, work + dt / (float) Math.max(.05, seconds));
+            if (work >= 1) back = true;
+        }
+
+        void advance(float target, float dt) {
+            // Out a touch short of critical - it arrives, carries a hair past and settles; back, exactly critical.
+            float stiff = back ? 10f : 17f, damp = back ? 1f : .78f;
+            int steps = Math.max(1, (int) Math.ceil(dt / .008f));
+            float h = dt / steps;
+            for (int i = 0; i < steps; i++) {
+                speed += (stiff * stiff * (target - level) - 2 * damp * stiff * speed) * h;
+                level += speed * h;
+            }
+            level = Math.max(0, Math.min(1.1f, level));
+            if (back && level < .015f && Math.abs(speed) < .25f) {
+                playing = acted = back = false;
+                run.forget();
+                level = speed = work = 0;
+            }
+        }
     }
 
     private final EntityStates<Play> states = new EntityStates<>(Play::new);
@@ -435,45 +474,25 @@ public abstract class Gesture implements InteractionProvider {
      * into place, and a change of mind half way is one curve, not two joined.
      */
     private void spring(Play play, float dt) {
-        float target;
-        if (play.back) target = 0;
-        else if (play.acted && on(KEY_CALL_OFF) && lost(play)) {
-            // Run off from it: nothing is finished, the hands just come back.
-            play.back = true;
-            play.deferred = null;
-            target = 0;
-        } else if (play.acted) {
-            target = 1;
-            if (play.deferred != null) {
-                // The act waits for the hand: it is done the moment the hand is there, and the work starts with it.
-                if (play.level >= .93f) {
-                    Runnable act = play.deferred;
-                    play.deferred = null;
-                    act.run();
-                }
-            } else {
-                play.work = Math.min(1, play.work + dt / (float) Math.max(.05, work(play)));
-                if (play.work >= 1) play.back = true;
+        float target = springTarget(play, dt);
+        play.advance(target, dt);
+    }
+
+    private float springTarget(Play play, float dt) {
+        if (play.back) return 0;
+        if (play.acted) {
+            if (on(KEY_CALL_OFF) && lost(play)) {
+                play.cancel();
+                return 0;
             }
-        } else if (play.poised) target = approach(play);
-        else {
-            play.back = true;
-            target = 0;
+            if (play.deferred != null) play.performWhenReady();
+            else play.workFor(dt, work(play));
+            // The stroke still reaches out on the frame that completes its work.
+            return 1;
         }
-        // Out a touch short of critical - it arrives, carries a hair past and settles; back, exactly critical.
-        float stiff = play.back ? 10f : 17f, damp = play.back ? 1f : .78f;
-        int steps = Math.max(1, (int) Math.ceil(dt / .008f));
-        float h = dt / steps;
-        for (int i = 0; i < steps; i++) {
-            play.speed += (stiff * stiff * (target - play.level) - 2 * damp * stiff * play.speed) * h;
-            play.level += play.speed * h;
-        }
-        play.level = Math.max(0, Math.min(1.1f, play.level));
-        if (play.back && play.level < .015f && Math.abs(play.speed) < .25f) {
-            play.playing = play.acted = play.back = false;
-            play.run.forget();
-            play.level = play.speed = play.work = 0;
-        }
+        if (play.poised) return approach(play);
+        play.back = true;
+        return 0;
     }
 
     private float shown(UUID uuid, Play play) {

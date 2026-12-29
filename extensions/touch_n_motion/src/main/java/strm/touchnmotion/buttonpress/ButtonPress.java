@@ -579,7 +579,30 @@ public final class ButtonPress implements InteractionProvider {
 
     // ---- the foot
 
-    private record Foot(boolean right, float dx, float dz, float top) {
+    record Foot(boolean right, float dx, float dz, float top) {
+        private static boolean inFront(Vector3f relative, boolean right) {
+            return relative.z <= 1f && (right ? relative.x <= 2f : relative.x >= -2f);
+        }
+
+        static Foot choose(IKFrame frame, Vec3 top, Boolean keep) {
+            Foot best = null;
+            float bestDistance = Float.MAX_VALUE;
+            for (int leg = 0; leg < 2; leg++) {
+                boolean isRight = leg == 0;
+                Vector3f rel = frame.relativeToJoint(top, isRight ? RIGHT_HIP : LEFT_HIP);
+                // Never behind, never across the other leg.
+                if (!inFront(rel, isRight)) continue;
+                float distance = (float) Math.hypot(rel.x, rel.z);
+                if (distance > FOOT_REACH) continue;
+                // The foot already over it keeps it until the other is clearly nearer.
+                float rank = distance - (keep != null && keep == isRight ? FOOT_KEEP : 0f);
+                if (rank >= bestDistance) continue;
+                best = new Foot(isRight, rel.x, rel.z, rel.y);
+                bestDistance = rank;
+            }
+            return best;
+        }
+
         /**
          * {pitch, roll, lift, shift x, shift z} putting the sole {@code over} pixels above the
          * button's top. The leg is carried out over the button nearly upright, the way a raised
@@ -609,22 +632,7 @@ public final class ButtonPress implements InteractionProvider {
                 : Math.abs(space.toWorld(Vec3.atBottomCenterOf(pos)).y - player.getY()) > 0.25) return null;
         AABB box = block.getShape(level, pos).bounds();
         Vec3 top = space.toWorld(new Vec3(pos.getX() + box.getCenter().x, pos.getY() + box.maxY, pos.getZ() + box.getCenter().z));
-        Foot best = null;
-        float bestDistance = Float.MAX_VALUE;
-        for (int leg = 0; leg < 2; leg++) {
-            boolean isRight = leg == 0;
-            Vector3f rel = frame.relativeToJoint(top, isRight ? RIGHT_HIP : LEFT_HIP);
-            // Never behind, never across the other leg.
-            if (rel.z > 1f || (isRight ? rel.x > 2f : rel.x < -2f)) continue;
-            float distance = (float) Math.hypot(rel.x, rel.z);
-            if (distance > FOOT_REACH) continue;
-            // The foot already over it keeps it until the other is clearly nearer.
-            float rank = distance - (keep != null && keep == isRight ? FOOT_KEEP : 0f);
-            if (rank >= bestDistance) continue;
-            best = new Foot(isRight, rel.x, rel.z, rel.y);
-            bestDistance = rank;
-        }
-        return best;
+        return Foot.choose(frame, top, keep);
     }
 
     private static void legs(State state, float[] target, double dt) {
