@@ -36,7 +36,36 @@ class AnalysisConfigurationTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     configure.coverage(folder)
                 counter.attrib = {"covered": "1"}
+                with self.assertRaises(ValueError):
+                    configure.coverage(folder)
+                sources = []
+                for name in configure.REQUIRED_SOURCES[folder]:
+                    source = configure.ET.Element("sourcefile", name=name)
+                    configure.ET.SubElement(source, "counter", type="LINE", covered="1")
+                    sources.append(source)
+                parse.return_value.iter.return_value = sources
                 self.assertEqual("sonar-jacoco.xml", configure.coverage(folder).name)
+
+    def test_partially_measured_source_set_is_rejected(self):
+        root = configure.ET.Element("report")
+        for name in configure.REQUIRED_SOURCES["extensions/essential/fabric"]:
+            source = configure.ET.SubElement(root, "sourcefile", name=name)
+            covered = "0" if name == "CosmeticCatalog.java" else "1"
+            configure.ET.SubElement(source, "counter", type="LINE", covered=covered)
+        configure.ET.SubElement(root, "sourcefile", name="Other.java")
+        with self.assertRaisesRegex(ValueError, "CosmeticCatalog.java"):
+            configure.verify_sources("extensions/essential/fabric", root)
+
+    def test_python_sources_are_not_tests(self):
+        tests = configure.python_tests().split(",")
+        self.assertIn("tools/publish/test_selection.py", tests)
+        self.assertIn(".github/sonar/test_configure.py", tests)
+        self.assertNotIn("tools/publish/publish.py", tests)
+        self.assertNotIn("tools/dev/jfmt.py", tests)
+        for files in ("tools/publish/publish.py", "unsupported/test_file.py"):
+            with patch.object(configure.subprocess, "check_output", return_value=files):
+                with self.assertRaises(ValueError):
+                    configure.python_tests()
 
     def test_empty_metadata_fails(self):
         with patch.object(configure.Path, "read_text", return_value="[]"):

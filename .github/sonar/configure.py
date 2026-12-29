@@ -57,6 +57,29 @@ def bytecode(folder):
     return binaries, tests, libraries, test_libraries, source
 
 
+REQUIRED_SOURCES = {
+    "core/shared": {"BodyStates.java", "ConfigRegistry.java", "PoseSources.java"},
+    "extensions/essential/fabric": {"WingTips.java", "WingPairs.java", "CosmeticCatalog.java"},
+    "extensions/touch_n_motion": {"HandInput.java", "ModAccess.java", "CanopySearch.java", "CannonMethods.java"},
+    "extensions/equipments/neoforge/1.21.1": {"TextureLayout.java"},
+}
+
+
+def verify_sources(folder, report):
+    """A populated module report can still lose an entire source set."""
+    required = REQUIRED_SOURCES.get(folder)
+    if not required:
+        return
+    measured = set()
+    for source in report.iter("sourcefile"):
+        counter = source.find("./counter[@type='LINE']")
+        if counter is not None and int(counter.attrib["covered"]) > 0:
+            measured.add(source.attrib["name"])
+    missing = required - measured
+    if missing:
+        raise ValueError(f"No measured lines in {folder} for {sorted(missing)}")
+
+
 def coverage(folder):
     base = Path(CONSUMERS.get(folder, folder))
     if folder == "extensions/essential/fabric":
@@ -67,17 +90,31 @@ def coverage(folder):
             Path("extensions/gliders/fabric/26.2"), Path("extensions/equipments/neoforge/1.21.1")):
         return None
     report = base / "build/reports/sonar-jacoco.xml"
-    counter = ET.parse(report).find("./counter[@type='LINE']")
+    data = ET.parse(report)
+    counter = data.find("./counter[@type='LINE']")
     if counter is None or int(counter.attrib["covered"]) == 0:
         raise ValueError(f"No measured Java lines for {folder}")
+    verify_sources(folder, data)
     print(folder, "covered lines", counter.attrib["covered"])
     return report.resolve()
 
 
+def python_tests():
+    files = subprocess.check_output(["git", "ls-files", "*.py"], text=True).splitlines()
+    tests = []
+    for path in files:
+        if not Path(path).name.startswith("test_"):
+            continue
+        if not path.startswith(("tools/", ".github/sonar/", "extensions/parcool/resourcepack/")):
+            raise ValueError(f"Unmapped Python test {path}")
+        tests.append(path)
+    if not tests:
+        raise ValueError("No tracked Python tests")
+    return ",".join(sorted(tests))
+
+
 def configure():
-    tests = ("tools/dev/test_jfmt.py,tools/tnm_port/test_devrun.py,"
-             "tools/publish/test_publish.py,tools/publish/test_transport.py,tools/publish/test_selection.py,tools/worldfix/test_worldfix.py,"
-             ".github/sonar/test_configure.py,extensions/parcool/resourcepack/test_build_pack.py")
+    tests = python_tests()
     settings = {
         "sonar.projectKey": "Hiveko75_emf-compat",
         "sonar.organization": "hiveko75",
