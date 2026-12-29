@@ -141,14 +141,8 @@ public final class FootGrounding {
         float direction = 1f;
         /** A leg reaching for a step standing still: {pitch, roll} of each, smoothed. */
         final float[] rightReach = new float[2], leftReach = new float[2];
-        /** The last step looked for standing still, and when; the same spot keeps it. */
-        Reach reachFound;
-        long reachAt;
-        /** The foot last put up on a step, standing: true right, null none. */
+        /** The standing step selection and its latest world or deck sample. */
         final StepChoice stepChoice = new StepChoice();
-        /** Where the model stood and faced at the last step search - on its craft's deck when on one. */
-        Vec3 reachAtPosition, reachFacing;
-        float reachYaw;
         /** What the feet's heights ({@link FootStep}) are measured in: the world, or the sub-level stood on. */
         SubLevels.Space stepSpace = SubLevels.WORLD;
         String logged = "";
@@ -174,7 +168,7 @@ public final class FootGrounding {
     }
 
     /** What one solve wants, before any smoothing: model pixels, and what was decided in a word. */
-    private static final class Targets {
+    static final class Targets {
         /** How far the body goes down (up, negative, onto an ejector's lid). */
         float lower;
         /** The floor under each hip, below the straight leg; never above it. */
@@ -188,6 +182,57 @@ public final class FootGrounding {
         String decided;
         /** Whether the weight shifts with the stride this solve. */
         boolean striding;
+
+        float ground(float rawRight, float rawLeft, float drop) {
+            hipRight = Math.max(0f, rawRight);
+            hipLeft = Math.max(0f, rawLeft);
+            // Down onto the lowest floor under a foot; a foot over a drop-off does not count.
+            // A fence/wall's invisible collision cap is not an upward step. Allow its
+            // measured outline gap without expanding the normal step prediction horizon.
+            float contactLimit = Math.max(MAX_STEP, drop + 0.1f);
+            float lowerLimit = Math.max(MAX_LOWER, drop + 0.1f);
+            float low = Math.max(hipRight, hipLeft) <= contactLimit ? Math.max(hipRight, hipLeft) : Math.min(hipRight, hipLeft);
+            if (low >= MIN_STEP && low <= contactLimit) lower = Math.min(low, lowerLimit);
+            decided = lower > 0f ? "lowered" : "flat";
+            return lowerLimit;
+        }
+
+        void walking(Stride stride, float onFeet, float lowerLimit) {
+            lower = Math.max(0f, Math.min(lowerLimit, onFeet));
+            // The feet are placed below, against the body as it is drawn this frame.
+            decided = "stride";
+            striding = true;
+            footRight = stride.right;
+            footLeft = stride.left;
+        }
+
+        boolean level() {
+            return Math.abs(hipRight - hipLeft) < MIN_STEP && hipRight <= MAX_STEP;
+        }
+
+        void raise(Reach reach) {
+            if (reach == null) return;
+            float[] angles = reach.right ? reachRight : reachLeft;
+            angles[0] = reach.pitch;
+            angles[1] = reach.roll;
+            float lift = Math.max(0f, Math.min(MAX_STEP, lower - reach.floor));
+            if (reach.right) plantRight = lift;
+            else plantLeft = lift;
+            decided = reach.right ? "reach-R" : "reach-L";
+        }
+
+        void lid(float lidRight, float lidLeft) {
+            if (lidRight > 0f || lidLeft > 0f) {
+                float body = Math.min(lidRight, lidLeft);
+                lower = -body;
+                plantRight = Math.min(MAX_STEP, lidRight - body);
+                plantLeft = Math.min(MAX_STEP, lidLeft - body);
+                java.util.Arrays.fill(reachLeft, 0f);
+                java.util.Arrays.fill(reachRight, 0f);
+                decided = "lid";
+                striding = false;
+            }
+        }
     }
 
     private static void solve(AbstractClientPlayer player, PoseStack stack, State state, double dt) {
@@ -233,17 +278,7 @@ public final class FootGrounding {
         // lift the legs for it.
         float rawRight = drop(player, frame, rightHip, null);
         float rawLeft = drop(player, frame, leftHip, null);
-        t.hipRight = Math.max(0f, rawRight);
-        t.hipLeft = Math.max(0f, rawLeft);
-        // Down onto the lowest floor under a foot; a foot over a drop-off does not count.
-        // A fence/wall's invisible collision cap is not an upward step. Allow its
-        // measured outline gap without expanding the normal step prediction horizon.
-        float contactLimit = Math.max(MAX_STEP, state.terrain.contactDrop() + 0.1f);
-        float lowerLimit = Math.max(MAX_LOWER, state.terrain.contactDrop() + 0.1f);
-        float low = Math.max(t.hipRight, t.hipLeft) <= contactLimit ? Math.max(t.hipRight, t.hipLeft) : Math.min(t.hipRight, t.hipLeft);
-        if (low >= MIN_STEP && low <= contactLimit) t.lower = Math.min(low, lowerLimit);
-        t.decided = t.lower > 0f ? "lowered" : "flat";
-
+        float lowerLimit = t.ground(rawRight, rawLeft, state.terrain.contactDrop());
         Stride stride = stride(player, frame, state, rawRight, rawLeft, dt);
         state.walking = stride != null;
         if (stride != null) {
@@ -262,48 +297,27 @@ public final class FootGrounding {
                     height(state.stepSpace, player.position(), player.getY()),
                     state.right.plantedY, state.left.plantedY,
                     state.right.descending() || state.left.descending());
-            t.lower = Math.max(0f, Math.min(lowerLimit, onFeet));
-            // The feet are placed below, against the body as it is drawn this frame.
-            t.decided = "stride";
-            t.striding = true;
-            t.footRight = stride.right;
-            t.footLeft = stride.left;
+            t.walking(stride, onFeet, lowerLimit);
         } else {
             t.plantRight = plant(player, frame, rightHip, state.terrain.pose(state.rightPose, true), t.lower, rawRight);
             t.plantLeft = plant(player, frame, leftHip, state.terrain.pose(state.leftPose, false), t.lower, rawLeft);
-            // Both feet on one level with a step next to them - the hitbox resting on it (none
-            // of the feet over it) or the player standing in front of it: one foot goes up.
-            boolean level = Math.abs(t.hipRight - t.hipLeft) < MIN_STEP && t.hipRight <= MAX_STEP;
-            if (level) {
-                long now = System.nanoTime();
-                // On a moving craft the world position is new every frame: the spot is the one on its deck.
-                var deck = state.terrain.deck();
-                Vec3 at = deck == null ? player.position() : deck.tickToLocal(player.position());
-                Vec3 facing = deck == null ? null : TerrainBalance.facing(player, deck);
-                boolean same = now - state.reachAt < REACH_EVERY_NANOS && state.reachAtPosition != null
-                        && at.distanceToSqr(state.reachAtPosition) < 1e-8
-                        && (deck == null ? player.yBodyRot == state.reachYaw
-                            : state.reachFacing != null && facing.dot(state.reachFacing) > 0.99999);
-                if (!same) {
-                    state.reachFound = state.stepChoice.keep(reach(player, frame, rawRight, rawLeft, true),
-                            reach(player, frame, rawRight, rawLeft, false), now);
-                    state.reachAt = now;
-                    state.reachAtPosition = at;
-                    state.reachFacing = facing;
-                    state.reachYaw = player.yBodyRot;
-                }
-                Reach reach = state.reachFound;
-                if (reach != null) {
-                    float[] angles = reach.right ? t.reachRight : t.reachLeft;
-                    angles[0] = reach.pitch;
-                    angles[1] = reach.roll;
-                    float lift = Math.max(0f, Math.min(MAX_STEP, t.lower - reach.floor));
-                    if (reach.right) t.plantRight = lift;
-                    else t.plantLeft = lift;
-                    t.decided = reach.right ? "reach-R" : "reach-L";
-                }
-            }
+            if (t.level()) t.raise(nearbyStep(player, frame, state, rawRight, rawLeft));
         }
+    }
+
+    private static Reach nearbyStep(AbstractClientPlayer player, IKFrame frame, State state, float rawRight, float rawLeft) {
+        long now = System.nanoTime();
+        // On a moving craft the world position is new every frame: the spot is the one on its deck.
+        var deck = state.terrain.deck();
+        Vec3 at = deck == null ? player.position() : deck.tickToLocal(player.position());
+        Vec3 facing = deck == null ? null : TerrainBalance.facing(player, deck);
+        StepChoice choice = state.stepChoice;
+        if (!choice.fresh(now, at, facing, player.yBodyRot)) {
+            Reach right = reach(player, frame, rawRight, rawLeft, true);
+            Reach left = reach(player, frame, rawRight, rawLeft, false);
+            choice.remember(now, at, facing, player.yBodyRot, choice.keep(right, left, now));
+        }
+        return choice.found;
     }
 
     /**
@@ -313,16 +327,7 @@ public final class FootGrounding {
      */
     private static void lid(AbstractClientPlayer player, IKFrame frame, Targets t) {
         float lidRight = lid(player, frame, RIGHT_HIP), lidLeft = lid(player, frame, LEFT_HIP);
-        if (lidRight > 0f || lidLeft > 0f) {
-            float body = Math.min(lidRight, lidLeft);
-            t.lower = -body;
-            t.plantRight = Math.min(MAX_STEP, lidRight - body);
-            t.plantLeft = Math.min(MAX_STEP, lidLeft - body);
-            java.util.Arrays.fill(t.reachLeft, 0f);
-            java.util.Arrays.fill(t.reachRight, 0f);
-            t.decided = "lid";
-            t.striding = false;
-        }
+        t.lid(lidRight, lidLeft);
     }
 
     /** Moves what is shown towards the targets. */
@@ -420,10 +425,33 @@ public final class FootGrounding {
         private static final float MARGIN = 1.5f;
         private Boolean chosen;
         private long chosenAt;
+        private Reach found;
+        private long sampledAt;
+        private Vec3 position;
+        private Vec3 direction;
+        private float yaw;
+
+        boolean fresh(long now, Vec3 at, Vec3 facing, float bodyYaw) {
+            if (now - sampledAt >= REACH_EVERY_NANOS || position == null || at.distanceToSqr(position) >= 1e-8) return false;
+            if (facing == null) return direction == null && bodyYaw == yaw;
+            return direction != null && facing.dot(direction) > 0.99999;
+        }
+
+        void remember(long now, Vec3 at, Vec3 facing, float bodyYaw, Reach reach) {
+            sampledAt = now;
+            position = at;
+            direction = facing;
+            yaw = bodyYaw;
+            found = reach;
+        }
 
         void clear() {
             chosen = null;
             chosenAt = 0;
+            found = null;
+            position = null;
+            direction = null;
+            sampledAt = 0;
         }
 
         Reach keep(Reach right, Reach left, long now) {
@@ -491,7 +519,7 @@ public final class FootGrounding {
     }
 
     /** Where each foot's floor is while walking, model pixels below the ground level. */
-    private record Stride(float right, float left) {
+    record Stride(float right, float left) {
     }
 
     /**
@@ -625,9 +653,7 @@ public final class FootGrounding {
         state.lastRightX = state.lastLeftX = Float.NaN;
         state.walking = false;
         state.support = 0.5f;
-        state.reachFound = null;
         state.stepChoice.clear();
-        state.reachAt = 0;
     }
 
     /** Where the bottom of the leg is across the ground, model pixels from the hip. */

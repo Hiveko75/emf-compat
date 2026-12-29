@@ -118,27 +118,20 @@ public final class ClientHands {
         if (work != null) WORK.addLast(work);
     }
 
-    private static int inputFlags(Minecraft mc, LocalPlayer player) {
-        int flags = player.onGround() ? HandsState.GROUND : 0;
-        if (Platform.screen() == null) {
-            if (mc.options.keyUse.isDown()) flags |= HandsState.USE;
-            if (mc.options.keyAttack.isDown()) flags |= HandsState.ATTACK;
-        }
-        return flags;
-    }
-
-    private static int captureMenu() {
+    private static boolean captureMenu() {
         // A container opened in the world, excluding the player's own inventory.
         if (ownMenu() && Platform.screen() instanceof AbstractContainerScreen<?> screen) {
             MENU.sample(screen.getMenu().slots, slot -> slot.getItem(), ItemStack::matches, ItemStack::copy);
-            return 1;
+            return true;
         }
         MENU.close();
-        return 0;
+        return false;
     }
 
     private static HandsState capture(Minecraft mc, LocalPlayer player) {
-        int flags = inputFlags(mc, player);
+        HandTarget.Controls input = new HandTarget.Controls();
+        boolean playing = Platform.screen() == null;
+        input.buttons(player.onGround(), playing && mc.options.keyUse.isDown(), playing && mc.options.keyAttack.isDown());
         // A control the hands stay on while the eyes wander is what is "looked at" for as long as it is held.
         BlockPos throttle = ThrottleLever.heldPosition();
         if (throttle == null) throttle = strm.touchnmotion.buttonpress.HandleLevers.dragged();
@@ -147,32 +140,17 @@ public final class ClientHands {
         BlockPos held = HandTarget.control(typing, throttle, wheel);
         if (held == null) held = BlockUse.heldBlock(player);
         HandTarget target = HandTarget.capture(held, mc.hitResult);
-        flags |= target.flags();
-        int key = -1;
-        // A lever Lever drugster drags is held as a throttle is: told the same way.
-        if (throttle != null) flags |= HandsState.THROTTLE;
-        if (typing != null) {
-            flags |= HandsState.TYPING;
-            key = Typewriter.pressedKey(player);
-        }
-        int menu = captureMenu();
-        // A train driven: which contraption and which of its controls only the driver's own game knows.
-        int drive = -1;
+        input.held(throttle, typing, typing == null ? -1 : Typewriter.pressedKey(player));
+        boolean menu = captureMenu();
+        // Only the driver knows the controls in use on this contraption.
         BlockPos drivePos = strm.touchnmotion.blockuse.create.TrainControls.drivenControls(player);
         Entity train = drivePos == null ? null : strm.touchnmotion.blockuse.create.TrainControls.drivenContraption(player);
-        if (train != null) {
-            flags |= HandsState.DRIVE;
-            drive = train.getId();
-        } else {
-            drivePos = null;
-        }
+        if (train != null) input.driving(drivePos, train.getId());
         BlockPos breaking = HandTarget.breaking(mc.gameMode != null && mc.gameMode.isDestroying(), mc.hitResult);
         HandsDetails details = new HandsDetails(strm.touchnmotion.blockuse.aeronautics.CockpitControls.ownWheel(player),
                 typing == null ? 0 : Typewriter.pressedKeys(), breaking,
                 strm.touchnmotion.lead.LeadHold.heldHand(player), strm.touchnmotion.ride.CannonAim.ownAiming(player));
-        return new HandsState(0, flags, target.block(), target.face(), target.x(), target.y(), target.z(),
-                target.entity(), throttle, typing, key, menu, MENU.sequence(), drive, drivePos,
-                menu == 0 ? null : MENU_ORIGIN.current(), details);
+        return target.packet(input, menu, MENU.sequence(), MENU_ORIGIN.current(), details);
     }
 
     /** Our own game accepted a click a gesture answers: others are told, so they need not guess. */

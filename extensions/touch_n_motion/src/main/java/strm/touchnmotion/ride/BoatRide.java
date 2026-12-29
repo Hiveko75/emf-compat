@@ -78,7 +78,7 @@ public final class BoatRide implements InteractionProvider {
     /** Seconds: the springs' half-life, and how far ahead they are read. */
     private static final double SPRING = 0.04, LEAD = 0.12, SLIDE_SECONDS = 0.12;
 
-    private static final class State {
+    static final class State {
         final PaddleStroke[] strokes = {new PaddleStroke(), new PaddleStroke()};
         final Spring pitch = new Spring(), yaw = new Spring(), roll = new Spring();
         boolean riding;
@@ -91,6 +91,62 @@ public final class BoatRide implements InteractionProvider {
         final float[] miss = new float[2], gap = new float[2];
         final strm.touchnmotion.DebugLog.Pace trace = new strm.touchnmotion.DebugLog.Pace();
         final Vector3f[] handle = {new Vector3f(), new Vector3f()};
+
+        void clear() {
+            riding = false;
+            pitch.set(0);
+            yaw.set(0);
+            roll.set(0);
+            for (PaddleStroke stroke : strokes) stroke.clear();
+            seated = 0;
+            aim = 0;
+            breech.clear();
+        }
+
+        float restWeight(int hand) {
+            float weight = Ease.smooth(strokes[1 - hand].rowing() * (1f - strokes[hand].rowing()));
+            free[hand] = weight;
+            if (weight < 1e-3f) resting[hand] = false;
+            return weight;
+        }
+
+        float aimAt(Vec3[] grips, Vec3 origin, float heading, double dt) {
+            if (grips != null) {
+                breech.capture(heading,
+                        grips[0].x - origin.x, grips[0].y - origin.y, grips[0].z - origin.z,
+                        grips[1].x - origin.x, grips[1].y - origin.y, grips[1].z - origin.z);
+            }
+            aim += ((grips != null ? 1f : 0f) - aim) * Smoothing.follow(dt, AIM_SECONDS);
+            return breech.present() ? Ease.smooth(aim) : 0f;
+        }
+
+        void balance(Vector3f rightAt, Vector3f leftAt, float aiming, double dt) {
+            float both = Math.max(strokes[0].rowing(), strokes[1].rowing());
+            float load = (strokes[0].load() + strokes[1].load()) * 0.5f;
+            handle[0].set(rightAt);
+            handle[1].set(leftAt);
+            // How far back each shoulder has to be for its hand to lie on its handle.
+            float leanRight = lean(rightAt, -HALF_SHOULDERS), leanLeft = lean(leftAt, HALF_SHOULDERS);
+            // Back is -xRot. The lean is the rowing hands'; a hand on the gunwale goes where the body takes it.
+            float holdRight = 1f - free[0], holdLeft = 1f - free[1];
+            float pitchTarget = -(leanRight * holdRight + leanLeft * holdLeft) / Math.max(1e-3f, holdRight + holdLeft) + load * 2f * HAUL * both;
+            // What one shoulder needs over the other is the chest's turn. As the game turns the body for a swing,
+            // +yRot takes the right shoulder back: the paddles out of step, each shoulder goes with its own.
+            float apart = TORSO * (Mth.sin(leanRight) - Mth.sin(leanLeft)) * Math.min(holdRight, holdLeft);
+            float yawTarget = Mth.clamp((float) Math.asin(Mth.clamp(apart / (2f * HALF_SHOULDERS), -1f, 1f)), -TURN_LIMIT, TURN_LIMIT);
+            // One hand rowing alone: its shoulder goes a little after it as it is driven out - the right one forward is -yRot.
+            yawTarget -= (strokes[0].out() * free[1] - strokes[1].out() * free[0]) * LONE_TURN;
+            float rollTarget = (strokes[0].load() - strokes[1].load()) * HEEL;
+            if (aiming > 1e-3f) {
+                // Over the cannon: forward from the waist, the chest square to it.
+                pitchTarget = Mth.lerp(aiming, pitchTarget, AIM_LEAN);
+                yawTarget *= 1f - aiming;
+                rollTarget *= 1f - aiming;
+            }
+            this.pitch.update(pitchTarget, SPRING, dt);
+            this.yaw.update(yawTarget, SPRING, dt);
+            this.roll.update(rollTarget, SPRING, dt);
+        }
     }
 
     private static final EntityStates<State> STATES = new EntityStates<>(State::new);
@@ -129,7 +185,10 @@ public final class BoatRide implements InteractionProvider {
         AbstractClientPlayer player = context.player();
         State state = STATES.seen(player.getUUID(), context.now()).value;
         if (!(player.getVehicle() instanceof Boat boat) || boat.getFirstPassenger() != player) {
-            if (state.riding) dismount(state, player.getUUID());
+            if (state.riding) {
+                TorsoLean.drop(player.getUUID());
+                state.clear();
+            }
             context.decide(player.getVehicle() instanceof Boat ? "passenger" : "off");
             return;
         }
@@ -152,17 +211,11 @@ public final class BoatRide implements InteractionProvider {
             pulling |= sampleStroke(state.strokes[hand], boat, frame, side, partial, -at.z, dt);
         }
         state.seated += (1f - state.seated) * Smoothing.follow(dt, 0.25);
-        float both = Math.max(state.strokes[0].rowing(), state.strokes[1].rowing());
-        float load = (state.strokes[0].load() + state.strokes[1].load()) * 0.5f;
         // Rowing on one side the other paddle does not move: that hand is laid on the gunwale instead, to steady the body.
         float leaning = -state.pitch.value;
         for (int hand = 0; hand < 2; hand++) {
-            float free = Ease.smooth(state.strokes[1 - hand].rowing() * (1f - state.strokes[hand].rowing()));
-            state.free[hand] = free;
-            if (free < 1e-3f) {
-                state.resting[hand] = false;
-                continue;
-            }
+            float free = state.restWeight(hand);
+            if (free < 1e-3f) continue;
             int side = (hand == 0) == firstRight ? 0 : 1;
             Vec3 rest = gunwale(state.along, state.resting, hand, boat, side, frame, shoulder(hand == 0 ? -HALF_SHOULDERS : HALF_SHOULDERS, leaning, SIT_BACK), partial, dt);
             if (hand == 0) {
@@ -177,13 +230,7 @@ public final class BoatRide implements InteractionProvider {
         Vec3[] breech = CannonAim.grips(boat, player, partial, context.now());
         Vec3 origin = boat.getPosition(partial);
         float heading = (float) Math.toRadians(Mth.lerp(partial, boat.yRotO, boat.getYRot()));
-        if (breech != null) {
-            state.breech.capture(heading,
-                    breech[0].x - origin.x, breech[0].y - origin.y, breech[0].z - origin.z,
-                    breech[1].x - origin.x, breech[1].y - origin.y, breech[1].z - origin.z);
-        }
-        state.aim += ((breech != null ? 1f : 0f) - state.aim) * Smoothing.follow(dt, AIM_SECONDS);
-        float aim = state.breech.present() ? Ease.smooth(state.aim) : 0f;
+        float aim = state.aimAt(breech, origin, heading, dt);
         if (aim > 1e-3f) {
             var r = state.breech.right(heading);
             var l = state.breech.left(heading);
@@ -192,44 +239,16 @@ public final class BoatRide implements InteractionProvider {
             rightAt = Body.model(frame, right);
             leftAt = Body.model(frame, left);
         }
-        state.handle[0].set(rightAt);
-        state.handle[1].set(leftAt);
-        // How far back each shoulder has to be for its hand to lie on its handle.
-        float leanRight = lean(rightAt, -HALF_SHOULDERS), leanLeft = lean(leftAt, HALF_SHOULDERS);
-        // Back is -xRot. The lean is the rowing hands'; a hand on the gunwale goes where the body takes it.
-        float holdRight = 1f - state.free[0], holdLeft = 1f - state.free[1];
-        float pitch = -(leanRight * holdRight + leanLeft * holdLeft) / Math.max(1e-3f, holdRight + holdLeft) + load * 2f * HAUL * both;
-        // What one shoulder needs over the other is the chest's turn. As the game turns the body for a swing,
-        // +yRot takes the right shoulder back: the paddles out of step, each shoulder goes with its own.
-        float apart = TORSO * (Mth.sin(leanRight) - Mth.sin(leanLeft)) * Math.min(holdRight, holdLeft);
-        float yaw = Mth.clamp((float) Math.asin(Mth.clamp(apart / (2f * HALF_SHOULDERS), -1f, 1f)), -TURN_LIMIT, TURN_LIMIT);
-        // One hand rowing alone: its shoulder goes a little after it as it is driven out - the right one forward is -yRot.
-        yaw -= (state.strokes[0].out() * state.free[1] - state.strokes[1].out() * state.free[0]) * LONE_TURN;
-        float roll = (state.strokes[0].load() - state.strokes[1].load()) * HEEL;
-        if (aim > 1e-3f) {
-            // Over the cannon: forward from the waist, the chest square to it.
-            pitch = Mth.lerp(aim, pitch, AIM_LEAN);
-            yaw *= 1f - aim;
-            roll *= 1f - aim;
-        }
-        state.pitch.update(pitch, SPRING, dt);
-        state.yaw.update(yaw, SPRING, dt);
-        state.roll.update(roll, SPRING, dt);
+        state.balance(rightAt, leftAt, aim, dt);
 
         boolean held = Riders.hold(out, id(), TIMING, frame, right, left, MAX_REACH);
-        context.decide(!held ? "out-of-reach" : aim > 0.5f ? "aim" : pulling ? "row" : "hold");
+        context.decide(action(held, aim, pulling));
     }
 
-    private static void dismount(State state, UUID player) {
-        state.riding = false;
-        TorsoLean.drop(player);
-        state.pitch.set(0);
-        state.yaw.set(0);
-        state.roll.set(0);
-        for (PaddleStroke stroke : state.strokes) stroke.clear();
-        state.seated = 0;
-        state.aim = 0;
-        state.breech.clear();
+    static String action(boolean held, float aim, boolean pulling) {
+        if (!held) return "out-of-reach";
+        if (aim > 0.5f) return "aim";
+        return pulling ? "row" : "hold";
     }
 
     private static boolean sampleStroke(PaddleStroke stroke, Boat boat, IKFrame frame, int side, float partial,

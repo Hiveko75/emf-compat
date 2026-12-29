@@ -84,7 +84,7 @@ public final class LookAt implements InteractionProvider {
     private static final float EASY_YAW = (float) Math.toRadians(35), TURN_LIMIT = (float) Math.toRadians(70);
     /** The body is not sent after every small move of the creature: only a change this big, radians. */
     private static final float TURN_SLACK = (float) Math.toRadians(10);
-    private static final float STEP_SECONDS = 0.26f, STEP_HEIGHT = 0.5f;
+    private static final float STEP_HEIGHT = 0.5f;
     /** Half-lives, seconds: the look coming on and going; the aim following the thing; the body's turn, and its giving up when walked off. */
     private static final double ON = 0.14, OFF = 0.15, FOLLOW = 0.09, TURN = 0.2, TURN_DROP = 0.05;
     /** Radians: the lean in towards a sign at arm's length. Blocks: a sign's reading distance. */
@@ -339,7 +339,9 @@ public final class LookAt implements InteractionProvider {
         ModelPart[] legs = {parts.apply("right_leg"), parts.apply("left_leg")};
         if (legs[0] == null || legs[1] == null) return;
         double dt = state.clock.tick();
-        if (dt >= 0) advanceFeet(state, stride, turn, legs, dt);
+        if (dt >= 0) {
+            state.footing.advance(stride, legs, Body.planted(state.player), turn, state.turnTarget, state.turn.velocity, dt);
+        }
         Vector3f[] soles = stride.drawn(STEP_HEIGHT);
         float right = state.footing.twist(0, turn, stride.stepping, stride.progress);
         float left = state.footing.twist(1, turn, stride.stepping, stride.progress);
@@ -347,34 +349,6 @@ public final class LookAt implements InteractionProvider {
         if (DebugLog.trace() && state.tracePace.due(100_000_000L))
             LOGGER.info("[LookTurn] turn={} to={} planted={},{} step={} progress={}", Math.toDegrees(turn), Math.toDegrees(state.turnTarget),
                     Math.toDegrees(state.footing.yaw(0)), Math.toDegrees(state.footing.yaw(1)), stride.stepping, stride.progress);
-    }
-
-    private static void advanceFeet(State state, Stride stride, float turn, ModelPart[] legs, double dt) {
-        if (!Body.planted(state.player)) {
-            // Walking gives control back to the pack's stride.
-            stride.settle(dt, .1);
-            state.footing.align(turn);
-            return;
-        }
-        if (stride.stepping < 0) {
-            int foot = state.footing.next(turn, state.turnTarget, state.turn.velocity);
-            if (foot >= 0) stride.begin(foot, new Vector3f());
-        }
-        for (int i = 0; i < 2; i++) {
-            if (i != stride.stepping) stride.feet[i].set(stood(legs[i], turn - state.footing.yaw(i)));
-        }
-        if (stride.stepping >= 0) {
-            int foot = stride.stepping;
-            stride.advance(dt, STEP_SECONDS);
-            if (stride.stepping < 0) state.footing.land(foot, turn);
-        }
-    }
-
-    /** Where a sole put down {@code off} radians of the body's turn ago stands now, model pixels from under its hip. */
-    private static Vector3f stood(ModelPart leg, float off) {
-        // The model went round to the right by off; what stands on the ground went round to the left in it.
-        float c = Mth.cos(off), s = Mth.sin(off);
-        return new Vector3f(leg.x * c - leg.z * s - leg.x, 0f, leg.x * s + leg.z * c - leg.z);
     }
 
     /** The head, over the pack's and under whatever else takes it: towards the thing by the look's weight. */

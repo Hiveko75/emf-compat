@@ -10,6 +10,42 @@ import net.minecraft.world.phys.Vec3;
 record HandTarget(int flags, BlockPos block, int face, double x, double y, double z, int entity) {
     private static final HandTarget NONE = new HandTarget(0, null, 0, 0, 0, 0, -1);
 
+    /** State supplied by the local client alongside the target. Each sample starts with no controls. */
+    static final class Controls {
+        private int buttons;
+        private BlockPos throttle;
+        private BlockPos typing;
+        private int key = -1;
+        private BlockPos drivePos;
+        private int drive = -1;
+
+        void buttons(boolean grounded, boolean use, boolean attack) {
+            buttons = grounded ? HandsState.GROUND : 0;
+            if (use) buttons |= HandsState.USE;
+            if (attack) buttons |= HandsState.ATTACK;
+        }
+
+        void held(BlockPos lever, BlockPos typewriter, int pressedKey) {
+            throttle = lever;
+            typing = typewriter;
+            key = typing == null ? -1 : pressedKey;
+        }
+
+        void driving(BlockPos controls, int train) {
+            drivePos = controls;
+            drive = train;
+        }
+    }
+
+    HandsState packet(Controls input, boolean menu, int actions, BlockPos menuPos, HandsDetails details) {
+        int combined = flags | input.buttons;
+        if (input.throttle != null) combined |= HandsState.THROTTLE;
+        if (input.typing != null) combined |= HandsState.TYPING;
+        if (input.drivePos != null) combined |= HandsState.DRIVE;
+        return new HandsState(0, combined, block, face, x, y, z, entity, input.throttle, input.typing,
+                input.key, menu ? 1 : 0, actions, input.drive, input.drivePos, menu ? menuPos : null, details);
+    }
+
     static BlockPos control(BlockPos typing, BlockPos throttle, BlockPos wheel) {
         if (typing != null) return typing;
         return throttle != null ? throttle : wheel;

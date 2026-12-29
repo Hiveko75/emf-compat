@@ -21,6 +21,7 @@ import strm.emfcompat.parcool.compat.ParCoolPackVariables;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.function.ToDoubleFunction;
 
 /**
  * See {@link ParCool4PackTransforms}. Recomputed right after ParCool's own once-a-frame call, by
@@ -31,8 +32,7 @@ import java.util.List;
 public abstract class ParCool4PackFilterMixin implements ParCool4PackTransforms {
 
     @Shadow @Final private AbstractClientPlayer owner;
-    @SuppressWarnings("rawtypes")
-    @Shadow @Final private ArrayList animators;
+    @Shadow @Final private ArrayList<Object> animators;
 
     @Shadow
     public abstract BlendingModelTransform getTransformation(boolean firstPersonView, float partial);
@@ -49,7 +49,6 @@ public abstract class ParCool4PackFilterMixin implements ParCool4PackTransforms 
     /** Whether this frame's transforms were worked out; not in first person, where all is ParCool's. */
     @Unique private boolean emfcompat$ready;
 
-    @SuppressWarnings("unchecked")
     @Inject(method = "getTransformation", at = @At("RETURN"))
     private void emfcompat$forThePack(boolean firstPersonView, float partial,
                                       CallbackInfoReturnable<BlendingModelTransform> cir) {
@@ -70,25 +69,17 @@ public abstract class ParCool4PackFilterMixin implements ParCool4PackTransforms 
         if (!lean.isEmpty() || !turn.isEmpty()) {
             List<Object> packPlayed = new ArrayList<>(lean);
             packPlayed.addAll(turn);
-            limbsKept = emfcompat$keptUnder(packPlayed, partial);
-            bodyKept = emfcompat$keptUnder(lean, partial);
-            List<Object> all = new ArrayList<>(animators);
+            ToDoubleFunction<Object> factor = entry -> ((ParCool4WorkingEntryAccessor) entry)
+                    .emfcompat$animator().getCurrentBlendFactor(false, partial);
+            limbsKept = PackBlend.keptUnder(animators, packPlayed, factor);
+            bodyKept = PackBlend.keptUnder(animators, lean, factor);
             emfcompat$recomputing = true;
             try {
-                animators.removeIf(entry -> lean.contains(entry) || turn.contains(entry));
-                limbs = animators.isEmpty() ? null : getTransformation(false, partial);
-                body = limbs;
-                if (!turn.isEmpty()) {
-                    animators.clear();
-                    animators.addAll(all);
-                    animators.removeIf(lean::contains);
-                    body = animators.isEmpty() ? null : getTransformation(false, partial);
-
-                    body = emfcompat$blendTurn(body, all, lean, turn, partial);
-                }
+                var passes = PackBlend.recompute(animators, lean, turn,
+                        () -> getTransformation(false, partial), factor, ParCool4PackFilterMixin::emfcompat$torsoMorph);
+                limbs = passes.limbs();
+                body = passes.body();
             } finally {
-                animators.clear();
-                animators.addAll(all);
                 emfcompat$recomputing = false;
             }
         }
@@ -118,25 +109,6 @@ public abstract class ParCool4PackFilterMixin implements ParCool4PackTransforms 
         }
     }
 
-    // Accelerate the fade of a previous roll or slide so it cannot swing the torso around fixed hands.
-    @Unique
-    @Nullable
-    private BlendingModelTransform emfcompat$blendTurn(@Nullable BlendingModelTransform body, List<Object> all,
-                                                       List<Object> lean, List<Object> turn, float partial) {
-        float turnFactor = 0f;
-        for (Object entry : all) {
-            if (turn.contains(entry)) {
-                turnFactor = Math.max(turnFactor, ((ParCool4WorkingEntryAccessor) entry)
-                        .emfcompat$animator().getCurrentBlendFactor(false, partial));
-            }
-        }
-        List<Object> older = PackBlend.earlier(all, lean, turn);
-        if (body == null || older.isEmpty()) return body;
-        animators.removeIf(older::contains);
-        BlendingModelTransform newer = animators.isEmpty() ? null : getTransformation(false, partial);
-        return emfcompat$torsoMorph(body, newer, Math.min(1f, turnFactor * 3f));
-    }
-
     @Unique
     private void emfcompat$applyTurns(List<Object> turn, float partial, long now) {
         // Only a ledge hang turns the torso a wall at a time; under a bar ParCool turns it smoothly itself.
@@ -151,29 +123,6 @@ public abstract class ParCool4PackFilterMixin implements ParCool4PackTransforms 
         // Climbing a pole the pack plays FA's ladder climb, which sets its own lean: of ParCool's torso
         // only the turn to face the pole stays, not the 15 degrees it leans the body back by.
         if (pole) emfcompat$body = emfcompat$yawOnly(emfcompat$body);
-    }
-
-    /**
-     * How much of the animations left in the list still shows once the removed ones are gone.
-     * ParCool lets a newer animation take over the older ones as it fades in - a hang takes over the
-     * slide that led into it - and the pack's animation has to do the same when it plays that newer
-     * one, or the older ParCool pose would stay on screen until it ended on its own.
-     */
-    @Unique
-    private float emfcompat$keptUnder(List<Object> removed, float partial) {
-        int newestKept = -1;
-        for (int i = 0; i < animators.size(); i++) {
-            if (!removed.contains(animators.get(i))) newestKept = i;
-        }
-        float kept = 1f;
-        for (int i = newestKept + 1; i < animators.size() && newestKept >= 0; i++) {
-            float factor = ((ParCool4WorkingEntryAccessor) animators.get(i)).emfcompat$animator()
-                    .getCurrentBlendFactor(false, partial);
-            // Three times ParCool's own pace: ParCool morphs the older pose into the newer one, but
-            // here the older pose would only be shown over the pack's move, which is already there.
-            kept *= 1f - Math.max(0f, Math.min(1f, factor * 3f));
-        }
-        return kept;
     }
 
     /** How long the torso takes to come round to a new wall, hanging: time constant. */
