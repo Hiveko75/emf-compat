@@ -18,8 +18,8 @@ public final class EssentialWings {
     private static final boolean INSTALLED = FabricLoader.getInstance().isModLoaded("essential")
             || FabricLoader.getInstance().isModLoaded("essential-container");
 
-    private static Access access;
-    private static boolean failed;
+    private static volatile Access access;
+    private static volatile boolean failed = false;
 
     private EssentialWings() {}
 
@@ -125,11 +125,16 @@ public final class EssentialWings {
     }
 
     private static Access access() throws ReflectiveOperationException {
+        Access ready = access;
+        return ready != null ? ready : resolve();
+    }
+
+    private static synchronized Access resolve() throws ReflectiveOperationException {
         if (access == null) access = Access.find();
         return access;
     }
 
-    private static void fail(Throwable e) {
+    private static synchronized void fail(Throwable e) {
         if (failed) return;
         failed = true;
         LoggerFactory.getLogger("EMF Compat: Essential")

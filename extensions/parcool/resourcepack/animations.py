@@ -261,11 +261,7 @@ LAYERS = {
 CAPE_LIFT = "torad(30)*var.pc_c"
 
 
-def build(fa_layer_vars: set[str]) -> dict:
-    """The .jpm, given the layer variables the installed FA+Player defines (``var.mvmnt_bodyrx``...)."""
-    missing = [c for c in [*LAYERS, *HANG, *BAR, *CLIMB, *SETTLE] if f"var.mvmnt_{c}" not in fa_layer_vars]
-    if missing:
-        raise SystemExit(f"FA+Player has no movement layer for {missing}; player.jem would not sum them")
+def movement_additions():
     additions: dict[str, list[str]] = {}
     # The run, charge and leap give way to the hang like FA's own layers do: ParCool keeps playing
     # the charge jump for a while after a ledge is caught, and its arms would add onto the hang's.
@@ -281,7 +277,15 @@ def build(fa_layer_vars: set[str]) -> dict:
     for channel, pose in SETTLE.items():
         additions.setdefault(channel, []).append(pose)
     additions.setdefault("bodyrx", []).append(CAPE_LIFT)
+    return additions
 
+
+def build(fa_layer_vars: set[str]) -> dict:
+    """The .jpm, given the layer variables the installed FA+Player defines (``var.mvmnt_bodyrx``...)."""
+    missing = [c for c in [*LAYERS, *HANG, *BAR, *CLIMB, *SETTLE] if f"var.mvmnt_{c}" not in fa_layer_vars]
+    if missing:
+        raise SystemExit(f"FA+Player has no movement layer for {missing}; player.jem would not sum them")
+    additions = movement_additions()
     layers = {}
     for var in sorted(fa_layer_vars):
         prefix, _, channel = var[len("var."):].partition("_")

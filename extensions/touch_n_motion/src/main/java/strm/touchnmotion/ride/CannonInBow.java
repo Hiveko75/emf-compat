@@ -6,7 +6,6 @@ import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 
-import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -43,8 +42,8 @@ public final class CannonInBow {
     };
     /** The boats whose cannon's blind arc has been turned about. */
     private static final Map<Entity, Boolean> TURNED = Collections.synchronizedMap(new WeakHashMap<>());
-    private static boolean failed;
-    private static Method cannonOf, restraintOf, setRestraint, rotated, minYaw, clamp, orientationOf, setOrientation, snap;
+    private static volatile boolean failed = false;
+    private static final ClassValue<CannonMethods> METHODS = CannonMethods.forDirection(Direction.class);
 
     private CannonInBow() {
     }
@@ -75,43 +74,30 @@ public final class CannonInBow {
      * is never in the arc, so nothing is turned twice.
      */
     public static void tick(Boat boat) {
-        if (!moved(boat) || TURNED.containsKey(boat)) return;
-        TURNED.put(boat, Boolean.TRUE);
+        if (!moved(boat)) return;
         try {
-            if (cannonOf == null) cannonOf = boat.getClass().getMethod("getInternalCannon");
-            Object cannon = cannonOf.invoke(boat);
+            Object cannon = CannonMethods.claim(boat, TURNED);
             if (cannon == null) return;
-            if (restraintOf == null) {
-                Class<?> tile = cannon.getClass();
-                restraintOf = tile.getMethod("getOrientationRestraints");
-                Class<?> restraint = restraintOf.getReturnType();
-                setRestraint = tile.getMethod("setRestraint", restraint);
-                rotated = restraint.getMethod("rotated", Direction.class);
-                minYaw = restraint.getMethod("minYawDeg");
-                clamp = restraint.getMethod("clamp", Quaternionf.class);
-                orientationOf = tile.getMethod("getLocalOrientation", float.class);
-                setOrientation = tile.getMethod("setLocalOrientation", Quaternionf.class);
-                snap = tile.getMethod("snapToWantedRotationInstantly");
-            }
-            Object own = restraintOf.invoke(cannon);
-            float wanted = (Float) minYaw.invoke(own) + 180f;
+            CannonMethods methods = METHODS.get(cannon.getClass());
+            Object own = methods.restraintOf().invoke(cannon);
+            float wanted = (Float) methods.minYaw().invoke(own) + 180f;
             Object about = null;
             for (Direction way : Direction.values()) {
-                Object turned = rotated.invoke(own, way);
-                float off = Math.abs(net.minecraft.util.Mth.wrapDegrees((Float) minYaw.invoke(turned) - wanted));
+                Object turned = methods.rotated().invoke(own, way);
+                float off = Math.abs(net.minecraft.util.Mth.wrapDegrees((Float) methods.minYaw().invoke(turned) - wanted));
                 if (off < 1f) {
                     about = turned;
                     break;
                 }
             }
             if (about == null) return;
-            setRestraint.invoke(cannon, about);
+            methods.setRestraint().invoke(cannon, about);
             if (boat.level().isClientSide()) return;
-            Quaternionf looks = new Quaternionf((Quaternionf) orientationOf.invoke(cannon, 1f));
-            Quaternionf kept = (Quaternionf) clamp.invoke(about, new Quaternionf(looks));
+            Quaternionf looks = new Quaternionf((Quaternionf) methods.orientationOf().invoke(cannon, 1f));
+            Quaternionf kept = (Quaternionf) methods.clamp().invoke(about, new Quaternionf(looks));
             if (kept.equals(looks, 1e-3f)) return;
-            setOrientation.invoke(cannon, new Quaternionf().rotationY((float) Math.PI).mul(looks));
-            snap.invoke(cannon);
+            methods.setOrientation().invoke(cannon, new Quaternionf().rotationY((float) Math.PI).mul(looks));
+            methods.snap().invoke(cannon);
         } catch (Throwable t) {
             failed = true;
             org.slf4j.LoggerFactory.getLogger("TouchNMotion").warn("[TouchNMotion] could not move the cannon of a boat to its bow; left where the mod has it", t);

@@ -25,7 +25,7 @@ public final class CannonAim {
     private static final double LINGER = 1.5;
 
     private static boolean failed;
-    private static Method cannonOf, positionOf, facingOf, active;
+    private static Method positionOf, facingOf, active;
     /** For each boat: the way its cannon last looked, and when it last turned, nanoseconds. */
     private static final Map<Boat, Object[]> TURNED = new WeakHashMap<>();
 
@@ -47,8 +47,7 @@ public final class CannonAim {
     public static Vec3[] grips(Boat boat, AbstractClientPlayer player, float partial, long now) {
         if (failed || !CannonInBow.moved(boat)) return null;
         try {
-            if (cannonOf == null) cannonOf = boat.getClass().getMethod("getInternalCannon");
-            Object cannon = cannonOf.invoke(boat);
+            Object cannon = CannonMethods.CANNON.get(boat.getClass()).invoke(boat);
             if (cannon == null) return null;
             if (positionOf == null) {
                 positionOf = cannon.getClass().getMethod("getGlobalPosition", float.class);

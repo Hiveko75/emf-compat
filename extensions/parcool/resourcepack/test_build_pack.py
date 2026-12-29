@@ -3,9 +3,22 @@ import unittest
 from pathlib import Path
 
 import build_pack
+import animations
 
 
 class PackSafetyTest(unittest.TestCase):
+    def test_existing_layers_and_missing_movement(self):
+        with self.assertRaisesRegex(SystemExit, "movement layer"):
+            animations.build(set())
+        channels = set(animations.movement_additions())
+        variables = {"var.mvmnt_" + channel for channel in channels}
+        result = animations.build(variables | {"var.idl_bodyrx", "var.other"})
+        state, layers = result["animations"]
+        self.assertEqual(animations.STATE, state)
+        self.assertEqual(variables | {"var.idl_bodyrx"}, set(layers))
+        self.assertIn(animations.CAPE_LIFT, layers["var.mvmnt_bodyrx"])
+        self.assertIn("-(" + animations.CAPE_LIFT + ")", layers["var.idl_bodyrx"])
+
     def test_missing_anchor_rejected(self):
         with self.assertRaisesRegex(SystemExit, 'insertion point'):
             build_pack.patch('{"models": []}')
