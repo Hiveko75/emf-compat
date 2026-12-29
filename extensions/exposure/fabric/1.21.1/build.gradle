@@ -54,6 +54,7 @@ dependencies {
 }
 
 processResources {
+    inputs.property "emf_version", emf_version
     inputs.property "version", version
     inputs.property "minecraft_version", minecraft_version
     inputs.property "loader_version", loader_version
@@ -108,3 +109,5 @@ publishing {
         }
     }
 }
+
+sourceSets.client.java.srcDir('../../shared/src/main/java')

@@ -1,6 +1,5 @@
 package strm.emfcompat.core.client;
 
-import com.mojang.blaze3d.platform.InputConstants;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -11,12 +10,9 @@ import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
 import strm.emfcompat.core.ConfigRegistry;
 import strm.emfcompat.core.ConfigRows;
@@ -315,15 +311,24 @@ public class ConfigScreen extends Screen {
         private final ConfigRegistry.Section section;
         private final ConfigRegistry.Group group;
 
+        private final Button toggle;
+
         HeaderEntry(ConfigRegistry.Section section, ConfigRegistry.Group group) {
             this.section = section;
             this.group = group;
+            toggle = Button.builder(Component.literal(group.title), button -> {
+                COLLAPSED.put(section.id + "/" + group.id, !isCollapsed(section, group));
+                rowsDirty = true;
+            }).bounds(0, 0, 1, ROW_HEIGHT).build();
         }
 
         @Override
         public void extractContent(GuiGraphicsExtractor graphics, boolean hovering) {
             int left = getX(), top = getY(), width = getWidth(), height = getHeight();
-            graphics.fill(left, top, left + width, top + height, hovering ? 0x50FFFFFF : 0x30FFFFFF);
+            toggle.setX(left);
+            toggle.setY(top);
+            toggle.setWidth(width);
+            graphics.fill(left, top, left + width, top + height, hovering || toggle.isFocused() ? 0x50FFFFFF : 0x30FFFFFF);
             int textY = top + (height - font.lineHeight) / 2 + 1;
             String arrow = isCollapsed(section, group) ? "▶ " : "▼ ";
             graphics.text(font, Component.literal(arrow + group.title).withStyle(ChatFormatting.BOLD),
@@ -333,24 +338,13 @@ public class ConfigScreen extends Screen {
         }
 
         @Override
-        public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-            if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) {
-                return false;
-            }
-            COLLAPSED.put(section.id + "/" + group.id, !isCollapsed(section, group));
-            rowsDirty = true;
-            Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
-            return true;
-        }
-
-        @Override
         public List<? extends GuiEventListener> children() {
-            return List.of();
+            return List.of(toggle);
         }
 
         @Override
         public List<? extends NarratableEntry> narratables() {
-            return List.of();
+            return List.of(toggle);
         }
     }
 

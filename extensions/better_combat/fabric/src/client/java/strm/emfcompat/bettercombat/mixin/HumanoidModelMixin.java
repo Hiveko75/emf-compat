@@ -1,11 +1,9 @@
 package strm.emfcompat.bettercombat.mixin;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
-import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.HumanoidArm;
 import org.spongepowered.asm.mixin.Mixin;
@@ -27,18 +25,18 @@ import strm.emfcompat.core.SavedPoses;
  * instead of the NEA pose. Without this the visible arm uses BC while the held item stays at the NEA position,
  * causing the item to levitate.</p>
  */
-@Mixin(value = HumanoidModel.class, priority = 1500)
+@Mixin(value = PlayerModel.class, priority = 1500)
 public class HumanoidModelMixin {
 
     @Unique
     private static final String SOURCE = "better_combat";
 
     @Inject(
-            method = "translateToHand(Lnet/minecraft/client/renderer/entity/state/HumanoidRenderState;Lnet/minecraft/world/entity/HumanoidArm;Lcom/mojang/blaze3d/vertex/PoseStack;)V",
+            method = "translateToHand(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;Lnet/minecraft/world/entity/HumanoidArm;Lcom/mojang/blaze3d/vertex/PoseStack;)V",
             at = @At("HEAD")
     )
     private void emfcompat$restoreArmPoseForHeldItem(
-            HumanoidRenderState state,
+            AvatarRenderState state,
             HumanoidArm arm,
             com.mojang.blaze3d.vertex.PoseStack poseStack,
             CallbackInfo ci
@@ -46,20 +44,14 @@ public class HumanoidModelMixin {
         if (!EMFCompatBetterCombatClient.isEnabled()) {
             return;
         }
-        if (!((Object) this instanceof PlayerModel)) {
-            return;
-        }
         PlayerModel model = (PlayerModel) (Object) this;
-        if (!(state instanceof AvatarRenderState avatarState)) {
-            return;
-        }
 
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) {
             return;
         }
 
-        Entity entity = mc.level.getEntity(avatarState.id);
+        Entity entity = mc.level.getEntity(state.id);
         if (!(entity instanceof AbstractClientPlayer player)) {
             return;
         }

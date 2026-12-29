@@ -11,7 +11,6 @@ import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import strm.emfcompat.core.EMFCompatCore;
 import strm.emfcompat.core.PoseManager;
-import strm.emfcompat.core.PoseSnapshot;
 import strm.emfcompat.supplementaries.EMFCompatSupplementariesClient;
 import strm.emfcompat.supplementaries.compat.SupplementariesCompat;
 
@@ -50,13 +49,6 @@ public class HumanoidModelMixin {
         Vector3f bodyBase = EMFCompatSupplementariesClient.isBodyFollow()
                 ? new Vector3f(model.body.x, model.body.y, model.body.z)
                 : null;
-        PoseManager.savePoses(
-                player.getUUID(),
-                SOURCE,
-                new PoseSnapshot(model.leftArm),
-                new PoseSnapshot(model.rightArm),
-                null,
-                bodyBase
-        );
+        SupplementariesCompat.capture(player, SOURCE, model, bodyBase);
     }
 }

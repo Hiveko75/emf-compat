@@ -9,6 +9,20 @@ import nbt
 
 
 class WorldCopyTest(unittest.TestCase):
+    def test_rejects_nonworld_and_symbolic_links(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "original"
+            src.mkdir()
+            cmd = [sys.executable, str(Path(__file__).with_name("atlas_to_1_20_1.py"))]
+            for args in ([], [str(src)]):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    subprocess.run(cmd + args, check=True)
+            nbt.save(src / "level.dat", "", {})
+            (src / "redirect").symlink_to(src / "level.dat")
+            with self.assertRaises(subprocess.CalledProcessError):
+                subprocess.run(cmd + [str(src)], check=True)
+            self.assertFalse((src.parent / "original-1.20.1").exists())
+
     def test_write_failure_preserves_previous_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "level.dat"

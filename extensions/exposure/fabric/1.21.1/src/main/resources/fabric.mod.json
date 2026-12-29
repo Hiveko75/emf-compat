@@ -23,7 +23,7 @@
     "fabricloader": ">=${loader_version}",
     "fabric-api": "*",
     "minecraft": "${minecraft_version}",
-    "exposure": "*",
+    "exposure": ">=1.9.0",
     "entity_model_features": ">=${emf_version}",
     "emf_compat_core": ">=2.3.0"
   }

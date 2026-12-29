@@ -11,6 +11,38 @@ import publish
 
 
 class DependencyTest(unittest.TestCase):
+    def test_apply_uses_the_modrinth_key_and_keeps_version_pins(self):
+        import sync_deps
+        import sys
+        mod = dict(project_id="a", name="Test mod", game_version="26.4", loader="fabric",
+                   version_number="1", dependencies=[dict(project_id="b", slug="b", dependency_type="required")])
+        dep = dict(project_id="b", version_id="pinned", dependency_type="optional")
+        version = dict(id="v", loaders=["fabric"], game_versions=["26.4"], version_number="1", dependencies=[dep])
+        with patch.object(sys, "argv", ["sync_deps.py", "--apply"]), \
+                patch.object(sync_deps, "versions", return_value=[version]), \
+                patch.object(sync_deps, "keychain_read", return_value="fixture") as key, \
+                patch.object(sync_deps, "patch") as update, patch.object(sync_deps, "MAP") as manifest:
+            manifest.read_text.return_value = json.dumps({"modules": [mod]})
+            self.assertEqual(0, sync_deps.main())
+            key.assert_called_once_with("Modrinth")
+            update.assert_called_once_with("v", [{**dep, "dependency_type": "required"}], "fixture")
+
+    def test_ledger_failure_stops_the_queue_without_retrying(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        import publish_tui as ui
+        import curseforge
+        win = Mock()
+        win.getmaxyx.return_value = (24, 80)
+        item = SimpleNamespace(mod=dict(name="Fixture", loader="fabric", game_version="26.4"), state={}, tick={})
+        with patch.object(ui, "send", side_effect=curseforge.LedgerFailure(123)) as send, \
+                patch.object(ui, "title"), patch.object(ui, "footer"), patch.object(ui, "put"), \
+                patch.object(ui.curses, "color_pair", return_value=0):
+            ui.upload_all(win, [(item, "CurseForge")] * 2, {"CurseForge": "fixture"})
+            send.assert_called_once()
+            self.assertEqual(ui.PUBLISHED, item.state["CurseForge"])
+            self.assertFalse(item.tick["CurseForge"])
+
     def test_existing_version_and_file_constraints_survive_sync(self):
         from sync_deps import merge_dependencies
         pinned = {"project_id": "p", "version_id": "v", "dependency_type": "optional"}
