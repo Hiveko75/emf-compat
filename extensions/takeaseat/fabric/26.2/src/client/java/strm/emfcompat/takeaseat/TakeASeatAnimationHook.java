@@ -56,13 +56,16 @@ public final class TakeASeatAnimationHook extends EMFAnimationApi.EMFAnimationHo
             // Never cancels the animation: the head is supposed to keep playing it.
             SNAPSHOTS.get().clear();
 
-            if (!TakeASeatEMFCompatClient.isEnabled()) return true;
             if (!FabricLoader.getInstance().isModLoaded("takeaseat")) return true;
 
             EMFEntityRenderState state = context.activeState();
             if (state == null || state.isFirstPersonHand()) return true;
             if (!(state.emfEntity() instanceof Entity entity)) return true;
             if (!(entity instanceof AbstractClientPlayer player)) return true;
+            if (!TakeASeatEMFCompatClient.isEnabled()) {
+                PoseManager.clearPoses(player.getUUID(), POSE_SOURCE);
+                return true;
+            }
 
             IAnimation layer;
             try {
@@ -82,9 +85,9 @@ public final class TakeASeatAnimationHook extends EMFAnimationApi.EMFAnimationHo
             Map<String, PoseSnapshot> savedParts = new HashMap<>();
             for (Map.Entry<String, EMFModelPartVanilla> entry : root.getAllVanillaPartsByNameEMF().entrySet()) {
                 String name = entry.getKey();
+                if ("head".equals(name) || "hat".equals(name)) continue;
                 PoseSnapshot snap = new PoseSnapshot(entry.getValue());
                 savedParts.put(name, snap);
-                if ("head".equals(name) || "hat".equals(name)) continue;
                 snaps.put(entry.getValue(), snap);
             }
 
@@ -112,10 +115,11 @@ public final class TakeASeatAnimationHook extends EMFAnimationApi.EMFAnimationHo
             if (snaps.isEmpty()) return;
 
             snaps.forEach((part, snap) -> snap.apply(part));
-            snaps.clear();
         } catch (Throwable t) {
             // A throw out of an EMF hook makes EMF drop the model's animations until resources reload.
             emfcompat$failed(t);
+        } finally {
+            SNAPSHOTS.remove();
         }
     }
 

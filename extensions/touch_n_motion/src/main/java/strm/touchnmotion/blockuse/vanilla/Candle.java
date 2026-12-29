@@ -32,7 +32,7 @@ public final class Candle implements BlockTarget {
     public Gesture changed(BlockPos pos, Object was, Object is) {
         if (!(was instanceof BlockState before) || !(is instanceof BlockState now)
                 || !matches(before) || !matches(now)) return null;
-        return before.getValue(CandleBlock.LIT) != now.getValue(CandleBlock.LIT)
+        return !before.getValue(CandleBlock.LIT).equals(now.getValue(CandleBlock.LIT))
                 ? new Gesture(wick(pos, now), Motion.TAP) : null;
     }
 

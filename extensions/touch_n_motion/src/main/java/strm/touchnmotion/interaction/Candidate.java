@@ -42,7 +42,9 @@ public record Candidate(String source, Category category, int priority, Map<Effe
     }
 
     public Candidate {
-        aims = Collections.unmodifiableMap(new EnumMap<>(aims));
+        EnumMap<Effector, float[]> copy = new EnumMap<>(Effector.class);
+        copy.putAll(aims);
+        aims = Collections.unmodifiableMap(copy);
     }
 
     public static Candidate of(String source, Category category, int offset, float confidence, Timing timing,

@@ -36,7 +36,7 @@ public final class FenceGate implements BlockTarget {
     @Override
     public Gesture changed(BlockPos pos, Object was, Object is) {
         if (!(was instanceof BlockState before) || !(is instanceof BlockState now) || !matches(before) || !matches(now)) return null;
-        if (before.getValue(FenceGateBlock.OPEN) == now.getValue(FenceGateBlock.OPEN)) return null;
+        if (before.getValue(FenceGateBlock.OPEN).equals(now.getValue(FenceGateBlock.OPEN))) return null;
         // It opens away from whoever opened it: their side is the one opposite the way it faces now.
         Vec3 normal = Vec3.atLowerCornerOf(now.getValue(FenceGateBlock.FACING).getNormal());
         return new Gesture(rail(pos, normal.scale(-1)), Motion.TAP);

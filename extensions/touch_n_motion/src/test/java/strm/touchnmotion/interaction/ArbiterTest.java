@@ -16,6 +16,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ArbiterTest {
 
+    @Test
+    void acceptsEmptyImmutableAims() {
+        Candidate empty = Candidate.of("idle", Category.USE, 0, 1f, T, Map.of());
+        assertTrue(empty.aims().isEmpty());
+        assertTrue(empty.withTarget("other").aims().isEmpty());
+    }
+
     private static final Candidate.Timing T = new Candidate.Timing(0.1, 0.1, 0);
     private static final Set<Effector> NONE = EnumSet.noneOf(Effector.class);
     private static final Map<Effector, String> NOBODY = new EnumMap<>(Effector.class);

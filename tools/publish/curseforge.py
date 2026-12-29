@@ -95,6 +95,14 @@ def build_metadata(mod: dict, project: dict, changelog: str, file_name: str) -> 
     return meta
 
 
+class LedgerFailure(Exception):
+    """The remote upload succeeded. Retrying would duplicate it."""
+
+    def __init__(self, file_id):
+        super().__init__(f"File {file_id} uploaded but the local ledger update failed")
+        self.file_id = file_id
+
+
 def upload(cf_id: int, metadata: dict, jar: Path, token: str, key: tuple[str, str, str]) -> int:
     """POST upload-file as multipart: the metadata JSON plus the jar. Returns the new file id."""
     boundary = f"----emfcompat{uuid.uuid4().hex}"
@@ -116,5 +124,8 @@ def upload(cf_id: int, metadata: dict, jar: Path, token: str, key: tuple[str, st
     })
     with urllib.request.urlopen(req, timeout=180) as r:
         file_id = json.load(r)["id"]
-    remember(cf_id, key)
+    try:
+        remember(cf_id, key)
+    except (OSError, ValueError, TypeError, AttributeError) as error:
+        raise LedgerFailure(file_id) from error
     return file_id

@@ -10,6 +10,29 @@ from unittest.mock import ANY, patch
 import publish
 
 
+class DependencyTest(unittest.TestCase):
+    def test_existing_version_and_file_constraints_survive_sync(self):
+        from sync_deps import merge_dependencies
+        pinned = {"project_id": "p", "version_id": "v", "dependency_type": "optional"}
+        file = {"file_name": "example.jar", "dependency_type": "embedded"}
+        merged = merge_dependencies([pinned, file], {"p": "required", "q": "optional"})
+        self.assertEqual([{**pinned, "dependency_type": "required"}, file,
+                          {"project_id": "q", "dependency_type": "optional"}], merged)
+        self.assertEqual("optional", pinned["dependency_type"])
+
+    def test_ledger_failure_preserves_successful_remote_id(self):
+        import curseforge
+        with tempfile.TemporaryDirectory() as tmp, patch.object(curseforge.urllib.request, "urlopen") as post, \
+                patch.object(curseforge, "remember", side_effect=OSError):
+            jar = Path(tmp) / "fixture.jar"
+            jar.write_bytes(b"fixture")
+            post.return_value.__enter__.return_value = io.BytesIO(b'{"id":123}')
+            with self.assertRaises(curseforge.LedgerFailure) as result:
+                curseforge.upload(1, {}, jar, "fixture", ("test", "1", "2"))
+            self.assertEqual(123, result.exception.file_id)
+            post.assert_called_once()
+
+
 class PublisherTest(unittest.TestCase):
     def run_publisher(self, modules, arguments):
         with tempfile.TemporaryDirectory() as directory:

@@ -58,8 +58,8 @@ public final class ExposureCompat {
         // Inactive (lowered) camera in hand, disassembled for attachment management.
         for (InteractionHand hand : InteractionHand.values()) {
             ItemStack stack = player.getItemInHand(hand);
-            if (stack.getItem() instanceof CameraItem item && item.isDisassembled(stack)) {
-                return CameraPose.DISASSEMBLED;
+            if (stack.getItem() instanceof CameraItem item) {
+                return item.isDisassembled(stack) ? CameraPose.DISASSEMBLED : CameraPose.NONE;
             }
         }
         return CameraPose.NONE;

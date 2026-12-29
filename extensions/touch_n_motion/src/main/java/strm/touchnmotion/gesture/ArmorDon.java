@@ -195,7 +195,7 @@ public final class ArmorDon extends Gesture {
         float in = swell(phase, play.kind == HEAD || play.kind == BACK ? .3f : .2f, .7f, .95f);
         // Settled into place once the hands are there, and how far through that it is.
         float through = Ease.unit((phase - .3f) / .4f), set = (float) Math.sin(Math.PI * through);
-        Vector3f right, left = null;
+        Vector3f right;
         switch (play.kind) {
             case HEAD -> {
                 // One hand flat on top of it, and it takes some doing: a push that seats it, a harder
@@ -274,6 +274,6 @@ public final class ArmorDon extends Gesture {
         }
         out.onBody = true;
         out.hand(true, right, in);
-        out.hand(false, left != null ? left : Reach.mirror(right), in * Ease.smooth(phase / .12f));
+        out.hand(false, Reach.mirror(right), in * Ease.smooth(phase / .12f));
     }
 }

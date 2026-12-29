@@ -43,7 +43,7 @@ public final class CandleCake implements BlockTarget {
         // Eaten from: a cake with its first slice gone.
         if (now.getBlock() instanceof CakeBlock) return new Gesture(Spots.top(pos, 2, 8, 8), Motion.TAKE);
         if (!matches(now)) return null;
-        return before.getValue(CandleCakeBlock.LIT) != now.getValue(CandleCakeBlock.LIT)
+        return !before.getValue(CandleCakeBlock.LIT).equals(now.getValue(CandleCakeBlock.LIT))
                 ? new Gesture(wick(pos), Motion.TAP) : null;
     }
 

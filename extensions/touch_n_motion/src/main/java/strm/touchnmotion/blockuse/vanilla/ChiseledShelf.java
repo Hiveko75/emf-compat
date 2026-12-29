@@ -62,7 +62,7 @@ public final class ChiseledShelf implements BlockTarget {
         if (!matches(before) || !matches(now)) return null;
         for (int slot = 0; slot < ChiseledBookShelfBlock.SLOT_OCCUPIED_PROPERTIES.size(); slot++) {
             BooleanProperty property = ChiseledBookShelfBlock.SLOT_OCCUPIED_PROPERTIES.get(slot);
-            if (before.getValue(property) != now.getValue(property)) {
+            if (!before.getValue(property).equals(now.getValue(property))) {
                 Motion motion = now.getValue(property) ? Motion.PUT : Motion.TAKE;
                 return new Gesture(spot(pos, now.getValue(HorizontalDirectionalBlock.FACING), slot), motion);
             }

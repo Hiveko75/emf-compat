@@ -220,6 +220,7 @@ public final class SubLevels {
 
     private static boolean ready() {
         if (!looked) {
+            absent = true;
             looked = true;
             try {
                 helper = Class.forName("dev.ryanhcode.sable.Sable").getField("HELPER").get(null);
@@ -244,9 +245,10 @@ public final class SubLevels {
                 toLocal = pose.getMethod("transformPositionInverse", Vec3.class);
                 normalToWorld = pose.getMethod("transformNormal", Vec3.class);
                 normalToLocal = pose.getMethod("transformNormalInverse", Vec3.class);
+                absent = false;
             } catch (ClassNotFoundException missing) {
                 absent = true;
-            } catch (ReflectiveOperationException e) {
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
                 LOGGER.warn("[SubLevels] Sable is there but its API is not as expected; craft are left out", e);
                 absent = true;
             }

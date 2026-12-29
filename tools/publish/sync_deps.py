@@ -30,6 +30,18 @@ def wanted(mod: dict) -> dict[str, str]:
     return {d["project_id"]: d["dependency_type"] for d in mod["dependencies"]}
 
 
+def merge_dependencies(existing, desired):
+    remaining = dict(desired)
+    merged = []
+    for dep in existing:
+        project = dep.get("project_id")
+        if project in desired:
+            dep = {**dep, "dependency_type": desired[project]}
+            remaining.pop(project, None)
+        merged.append(dep)
+    return merged + [{"project_id": p, "dependency_type": t} for p, t in remaining.items()]
+
+
 def versions(project_id: str) -> list[dict] | None:
     """The project's versions on Modrinth; None when it is not there yet. Retried on a network hiccup."""
     for attempt in range(3):
@@ -89,8 +101,7 @@ def main() -> int:
                     diff.append(f'{names.get(pid, pid)}: {have.get(pid, "-")} -> {want.get(pid, "-")}')
             label = mod["name"].rsplit(" ", 1)[0] + " " + v["version_number"]
             print(f'{label:48} {mod["loader"]:9} {mod["game_version"]:8} ' + "; ".join(diff))
-            keep = [d for d in v["dependencies"] if not d.get("project_id")]
-            todo.append((v["id"], keep + [{"project_id": p, "dependency_type": t} for p, t in want.items()],
+            todo.append((v["id"], merge_dependencies(v["dependencies"], wanted(mod)),
                          {**mod, "name": label}))
 
     print(f"\n{len(todo)} version(s) on Modrinth differ from the map.")
@@ -101,7 +112,7 @@ def main() -> int:
         print("CurseForge: the same files need their relations edited by hand on the site.")
         return 0
 
-    token = keychain_read("modrinth")
+    token = keychain_read("Modrinth")
     if not token:
         print("No Modrinth token in the Keychain (emf-modrinth-token).")
         return 1

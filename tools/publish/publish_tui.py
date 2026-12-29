@@ -505,6 +505,11 @@ def upload_all(win, queue: list[tuple[Version, str]], sites: dict[str, str]) -> 
             new_id = send(v, s, sites[s])
             lines[-1] = (f"ok   {name} → {new_id}", 1)
             v.state[s], v.tick[s] = PUBLISHED, False
+        except cf.LedgerFailure as error:
+            v.state[s], v.tick[s] = PUBLISHED, False
+            lines[-1] = (f"Uploaded {name} → {error.file_id}. Ledger update failed.", 3)
+            lines.append(("Stopped. Reconcile cf_uploaded.json before another upload.", 3))
+            break
         except urllib.error.HTTPError as e:
             lines[-1] = (f"FAIL {name}: HTTP {e.code} {e.read()[:200]!r}", 3)
             lines.append(("Stopped here; nothing after it was sent.", 3))

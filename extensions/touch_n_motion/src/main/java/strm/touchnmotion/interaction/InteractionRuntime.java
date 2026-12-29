@@ -130,9 +130,11 @@ public final class InteractionRuntime {
                 context.decide("off:" + yielded);
                 continue;
             }
+            int start = candidates.size();
             try {
                 provider.collect(context, candidates);
             } catch (Throwable t) {
+                candidates.subList(start, candidates.size()).clear();
                 context.decide("off:error");
                 logOnce(provider.id(), t);
             }
@@ -254,8 +256,12 @@ public final class InteractionRuntime {
     private static Set<Effector> reserved(AbstractClientPlayer player, boolean overWatut, boolean swingClaimed) {
         // A provider may leave the game only the arm in use - on a horse, the other keeps the reins.
         for (InteractionProvider provider : PROVIDERS) {
-            Set<Effector> own = provider.reserves(player);
-            if (own != null) return own;
+            try {
+                Set<Effector> own = provider.reserves(player);
+                if (own != null) return own;
+            } catch (RuntimeException | LinkageError failure) {
+                logOnce(provider.id(), failure);
+            }
         }
         Set<Effector> reserved = EnumSet.noneOf(Effector.class);
         // A swing, an item in use or another addon's arm pose owns the arms.

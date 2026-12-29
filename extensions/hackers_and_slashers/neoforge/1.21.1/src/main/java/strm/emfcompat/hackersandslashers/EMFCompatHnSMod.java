@@ -2,7 +2,6 @@ package strm.emfcompat.hackersandslashers;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.world.entity.Entity;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -131,8 +130,7 @@ public class EMFCompatHnSMod {
         if (!isEnabled()) {
             return false;
         }
-        Entity mcEntity = (Entity) entity;
-        if (!(mcEntity instanceof AbstractClientPlayer player) || !player.isLocalPlayer()) {
+        if (!(entity instanceof AbstractClientPlayer player) || !player.isLocalPlayer()) {
             return false;
         }
         if (!isLocalPlayerInFirstPerson(player)) {
