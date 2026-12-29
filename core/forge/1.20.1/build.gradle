@@ -15,7 +15,16 @@ base {
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
 legacyForge {
-    version = "${minecraft_version}-${forge_version}"
+    if (providers.gradleProperty('compileForgeTestRuntime').isPresent()) {
+        // Plain JUnit cannot load the remapped IForgeEntity from the binary CI runtime.
+        // Compile the matching development sources for analysis, retaining JVM verification.
+        enable {
+            forgeVersion = "${minecraft_version}-${forge_version}"
+            disableRecompilation = false
+        }
+    } else {
+        version = "${minecraft_version}-${forge_version}"
+    }
 
     runs {
         client {
