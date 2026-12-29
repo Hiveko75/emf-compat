@@ -5,6 +5,10 @@ name: Build 26.4 port (Core, NEA, Essential, Touch'n Motion; Fabric)
 on:
   workflow_dispatch:
     inputs:
+      essential_test:
+        description: Build only Core and Essential and upload the Essential test JAR without publishing
+        type: boolean
+        default: false
       replace:
         description: Replace the release if this tag already has one
         type: boolean
@@ -39,15 +43,22 @@ jobs:
           ./gradlew :core-fabric-26.4:build --stacktrace
 
       - name: Build add-ons
+        if: ${{ !inputs.essential_test }}
         run: ./gradlew :nea-fabric-26.4:build :essential-fabric-26.4:build :touch-n-motion:26.4-fabric:build --stacktrace
+
+      - name: Build Essential for testing
+        if: inputs.essential_test
+        run: ./gradlew :essential-fabric-26.4:build --stacktrace
 
       - name: Collect jars
         run: |
           mkdir -p out
-          cp ../../core/fabric/26.4/build/libs/*.jar out/
-          cp ../../extensions/nea/fabric/26.4/build/libs/*.jar out/
+          if [ "${{ inputs.essential_test }}" != "true" ]; then
+            cp ../../core/fabric/26.4/build/libs/*.jar out/
+            cp ../../extensions/nea/fabric/26.4/build/libs/*.jar out/
+            cp ../../extensions/touch_n_motion/versions/26.4-fabric/build/libs/*.jar out/
+          fi
           cp ../../extensions/essential/fabric/26.4/build/libs/*.jar out/
-          cp ../../extensions/touch_n_motion/versions/26.4-fabric/build/libs/*.jar out/
           rm -f out/*-sources.jar
           ls -l out
           # The mixin configs named in fabric.mod.json must be in each jar (the main build checks this too).
@@ -71,6 +82,7 @@ jobs:
       # If that release already exists it is left alone, unless "replace" is ticked: then it is rebuilt under the
       # same tag (a tag that was never on Modrinth is replaced in place, not followed by a new one).
       - name: Release
+        if: ${{ !inputs.essential_test }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
