@@ -72,6 +72,7 @@ REQUIRED_SOURCES = {
     },
     "extensions/equipments/neoforge/1.21.1": {"TextureLayout.java", "ShellPart.java"},
     "extensions/parcool/neoforge/1.21.1": {"ActionAccess.java", "CarryAccess.java"},
+    "extensions/hackers_and_slashers/neoforge/1.21.1": {"StanceAccess.java", "BodyBridge.java"},
 }
 
 
@@ -98,7 +99,7 @@ def coverage(folder):
         base /= "versions/1.21.1-neoforge"
     elif not folder.startswith("core/") and base not in (
             Path("extensions/gliders/fabric/26.2"), Path("extensions/equipments/neoforge/1.21.1"),
-            Path("extensions/parcool/neoforge/1.21.1")):
+            Path("extensions/parcool/neoforge/1.21.1"), Path("extensions/hackers_and_slashers/neoforge/1.21.1")):
         return None
     report = base / "build/reports/sonar-jacoco.xml"
     data = ET.parse(report)

@@ -3,7 +3,8 @@
 gradle.beforeProject { p ->
     p.plugins.withId('java') {
         def core = p.name.startsWith('core-')
-        def covered = core || p.name.startsWith('essential-') || p.name in ['gliders-fabric-26.2', 'equipments-neoforge-1.21.1', 'parcool-neoforge-1.21.1'] ||
+        def covered = core || p.name.startsWith('essential-') || p.name in ['gliders-fabric-26.2',
+                'equipments-neoforge-1.21.1', 'parcool-neoforge-1.21.1', 'hackers-and-slashers-neoforge-1.21.1'] ||
                 (p.path == ':touch-n-motion:1.21.1-neoforge' && p.rootProject.name != 'emf-compat-26.4')
         if (covered) {
             p.pluginManager.apply('jacoco')
@@ -22,9 +23,8 @@ gradle.beforeProject { p ->
                         p.sourceSets.test.compileClasspath += client.output + client.compileClasspath
                         p.sourceSets.test.runtimeClasspath += client.output + client.runtimeClasspath
                     } else if (p.name == 'core-forge-1.20.1') {
-                        // Legacy ModDev does not put Minecraft model types on the test classpath.
-                        p.sourceSets.test.compileClasspath += p.sourceSets.main.compileClasspath
-                        p.sourceSets.test.runtimeClasspath += p.sourceSets.main.compileClasspath
+                        // Ask ModDev for matching test dependencies, including its runtime artifacts.
+                        p.legacyForge.addModdingDependenciesTo(p.sourceSets.test)
                     }
                 }
                 p.tasks.named('test') {

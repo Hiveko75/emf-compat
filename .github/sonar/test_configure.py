@@ -30,7 +30,7 @@ class AnalysisConfigurationTest(unittest.TestCase):
 
     def test_new_java_suites_require_nonempty_reports(self):
         for folder in ("extensions/equipments/neoforge/1.21.1", "extensions/touch_n_motion",
-                       "extensions/parcool/neoforge/1.21.1"):
+                       "extensions/parcool/neoforge/1.21.1", "extensions/hackers_and_slashers/neoforge/1.21.1"):
             with self.subTest(folder=folder), patch.object(configure.ET, "parse") as parse:
                 counter = parse.return_value.find.return_value
                 counter.attrib = {"covered": "0"}
