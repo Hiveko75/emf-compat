@@ -29,6 +29,9 @@ CONSUMERS = {
     "core/shared": "core/fabric/26.4",
     "extensions/takeaseat/fabric/shared": "extensions/takeaseat/fabric/26.2",
     "extensions/gliders/shared": "extensions/gliders/fabric/26.2",
+    "extensions/exposure/shared": "extensions/exposure/fabric/1.21.1",
+    "extensions/immersive_melodies/shared": "extensions/immersive_melodies/fabric/1.21.1",
+    "extensions/supplementaries/shared": "extensions/supplementaries/fabric/1.21.1",
 }
 
 
@@ -71,7 +74,8 @@ def coverage(folder):
 
 
 def configure():
-    tests = "tools/publish/test_publish.py,tools/worldfix/test_worldfix.py,.github/sonar/test_configure.py"
+    tests = ("tools/publish/test_publish.py,tools/worldfix/test_worldfix.py,"
+             ".github/sonar/test_configure.py,extensions/parcool/resourcepack/test_build_pack.py")
     settings = {
         "sonar.projectKey": "Hiveko75_emf-compat",
         "sonar.organization": "hiveko75",

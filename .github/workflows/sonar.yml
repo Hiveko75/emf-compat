@@ -55,6 +55,7 @@ jobs:
           export COVERAGE_RCFILE="$COVERAGE_PROCESS_START"
           python -m coverage run -m unittest discover -s tools/publish
           python -m coverage run -m unittest discover -s tools/worldfix
+          python -m coverage run -m unittest discover -s extensions/parcool/resourcepack
           python -m coverage run -m unittest discover -s .github/sonar
           python -m coverage run .github/sonar/configure.py
           python -m coverage combine
