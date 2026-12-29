@@ -87,34 +87,26 @@ public final class CockpitControls implements InteractionProvider {
     }
     public boolean isEnabled() { return BlockUse.INSTANCE.isEnabled() && ButtonPress.INSTANCE.isEnabled(); }
 
-    private static Object ownLevel;
-    private static net.minecraft.world.entity.Entity ownSeat;
-    private static BlockPos ownWheel;
+    private static final WheelAnchor<AbstractClientPlayer> ANCHOR = new WheelAnchor<>(CockpitControls::wheelDistance);
 
     public static void forgetOwnWheel() {
-        ownLevel = null;
-        ownSeat = null;
-        ownWheel = null;
+        ANCHOR.clear();
+    }
+
+    private static double wheelDistance(AbstractClientPlayer player, BlockPos at) {
+        var world = player.level();
+        if (!WHEEL.matches(world.getBlockState(at))) return Double.POSITIVE_INFINITY;
+        return SubLevels.toWorld(world, at, Vec3.atCenterOf(at)).distanceTo(seatWorld(player));
     }
 
     /** Remember the cockpit anchor on client ticks too, including in first person. */
     public static BlockPos ownWheel(AbstractClientPlayer player) {
         if (!Seated.seated(player)) { forgetOwnWheel(); return null; }
-        if (ownLevel != player.level() || ownSeat != player.getVehicle()) {
-            ownLevel = player.level();
-            ownSeat = player.getVehicle();
-            ownWheel = null;
-        }
         var sight = net.minecraft.client.Minecraft.getInstance().hitResult;
         BlockPos held = SteeringWheel.heldPosition();
         BlockPos candidate = held != null ? held : sight instanceof BlockHitResult hit
                 && hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK ? hit.getBlockPos() : null;
-        if (candidate != null && WHEEL.matches(player.level().getBlockState(candidate))
-                && SubLevels.toWorld(player.level(), candidate, Vec3.atCenterOf(candidate)).distanceTo(seatWorld(player)) <= 3)
-            ownWheel = candidate.immutable();
-        if (ownWheel != null && (!WHEEL.matches(player.level().getBlockState(ownWheel))
-                || SubLevels.toWorld(player.level(), ownWheel, Vec3.atCenterOf(ownWheel)).distanceTo(seatWorld(player)) > 3)) ownWheel = null;
-        return ownWheel;
+        return ANCHOR.update(player, player.level(), player.getVehicle(), candidate);
     }
 
     public void collect(InteractionContext context, List<Candidate> out) {

@@ -99,6 +99,25 @@ class ConfigRowsTest {
     }
 
     @Test
+    void descriptionsUseTheStoredValueAndNameTheDisabledControl() {
+        ConfigRegistry.Section section = ConfigRegistry.section("t8", "T8");
+        section.master("t8.enabled", "All", true, "On", "", "Off", "");
+        var group = section.group("g", "G");
+        add(group, "t8.parent");
+        group.addChild("t8.parent", "t8.child", "Child", true, "On", "active", "Off", "inactive");
+        var child = section.booleans.get(2);
+        assertEquals("active", ConfigRows.description(section, child, values));
+        stored.put("t8.child", false);
+        assertEquals("inactive", ConfigRows.description(section, child, values));
+        stored.put("t8.enabled", false);
+        assertEquals("Has no effect while \"All\" is off. inactive", ConfigRows.description(section, child, values));
+        stored.put("t8.parent", false);
+        assertEquals("Has no effect while \"t8.parent\" is off. inactive", ConfigRows.description(section, child, values));
+        assertEquals("Has no effect while \"All\" is off. ",
+                ConfigRows.description(section, section.booleans.get(1), values));
+    }
+
+    @Test
     void countsAndModifiedReadStoredValues() {
         ConfigRegistry.Section s = ConfigRegistry.section("t6", "T6");
         ConfigRegistry.Group g = s.group("g", "G");

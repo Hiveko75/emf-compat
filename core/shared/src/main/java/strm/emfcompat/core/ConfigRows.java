@@ -111,6 +111,17 @@ public final class ConfigRows {
         return false;
     }
 
+    /** The screen shows the stored value even while the parent prevents the option taking effect. */
+    public static String description(ConfigRegistry.Section section, ConfigRegistry.BooleanOption opt, Values values) {
+        String text = values.raw(opt.key, opt.defaultValue) ? opt.onTooltip : opt.offTooltip;
+        if (!locked(section, opt, values)) return text;
+        ConfigRegistry.BooleanOption parent = opt.parent == null ? null : find(section, opt.parent);
+        ConfigRegistry.BooleanOption blocker = parent != null && !values.raw(parent.key, parent.defaultValue)
+                ? parent : section.master();
+        String label = blocker == null ? "its parent" : "\"" + blocker.label + "\"";
+        return "Has no effect while " + label + " is off. " + text;
+    }
+
     /** Whether the option is stored as something other than its default. */
     public static boolean modified(ConfigRegistry.BooleanOption opt, Values values) {
         if (opt instanceof ConfigRegistry.ChoiceOption choice) {

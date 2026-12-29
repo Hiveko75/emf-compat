@@ -201,6 +201,11 @@ public class ConfigScreen extends Screen {
         super.render(graphics, mouseX, mouseY, partialTick);
         graphics.drawString(this.font, this.title, 12, 16, 0xFFFFFF);
 
+        drawTabArrows(graphics);
+        drawSection(graphics, selected, mouseX, mouseY);
+    }
+
+    private void drawTabArrows(GuiGraphics graphics) {
         // Arrows hint that the tab column scrolls (mouse wheel over the tabs).
         if (tabMaxScroll > 0) {
             int cx = 12 + TAB_WIDTH / 2;
@@ -211,7 +216,9 @@ public class ConfigScreen extends Screen {
                 graphics.drawCenteredString(this.font, Component.literal("▼"), cx, this.height - 38, 0xFFFFFF);
             }
         }
+    }
 
+    private void drawSection(GuiGraphics graphics, ConfigRegistry.Section selected, int mouseX, int mouseY) {
         int optX = 12 + TAB_WIDTH + 16;
         if (selected != null) {
             graphics.drawString(this.font, Component.literal(selected.title), optX, 16, 0xFFFFFF);
@@ -223,11 +230,7 @@ public class ConfigScreen extends Screen {
         if (list != null && selected != null) {
             ConfigRegistry.BooleanOption described = list.described(mouseX, mouseY);
             if (described != null) {
-                boolean on = EMFCompatConfig.getBooleanRaw(described.key, described.defaultValue);
-                String text = on ? described.onTooltip : described.offTooltip;
-                if (ConfigRows.locked(selected, described, RAW)) {
-                    text = "Has no effect while " + lockedBy(selected, described) + " is off. " + text;
-                }
+                String text = ConfigRows.description(selected, described, RAW);
                 List<FormattedCharSequence> lines = this.font.split(Component.literal(text), this.width - optX - 16);
                 int y = list.getBottom() + 4;
                 for (int i = 0; i < Math.min(lines.size(), DESCRIPTION_LINES); i++) {
@@ -236,20 +239,6 @@ public class ConfigScreen extends Screen {
                 }
             }
         }
-    }
-
-    /** The label of whatever holds {@code opt} off: its parent if that is off, else the master. */
-    private static String lockedBy(ConfigRegistry.Section section, ConfigRegistry.BooleanOption opt) {
-        if (opt.parent != null) {
-            for (ConfigRegistry.BooleanOption other : section.booleans) {
-                if (other.key.equals(opt.parent)
-                        && !EMFCompatConfig.getBooleanRaw(other.key, other.defaultValue)) {
-                    return "\"" + other.label + "\"";
-                }
-            }
-        }
-        ConfigRegistry.BooleanOption master = section.master();
-        return master != null ? "\"" + master.label + "\"" : "its parent";
     }
 
     @Override

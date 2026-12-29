@@ -55,6 +55,23 @@ class PoseRestorationTest {
     }
 
     @Test
+    void failuresFromDifferentHooksAreReportedOnlyOnce() {
+        var warnings = new java.util.ArrayList<Object[]>();
+        var logger = (org.slf4j.Logger) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[]{org.slf4j.Logger.class},
+                (target, method, args) -> {
+                    if ("warn".equals(method.getName())) warnings.add(args);
+                    return null;
+                });
+        var first = new IllegalStateException("pose");
+        PoseRestoration.reportFailure(logger, "restore a pose", first);
+        PoseRestoration.reportFailure(logger, "restore armour", new IllegalArgumentException());
+        assertEquals(1, warnings.size());
+        assertEquals("restore a pose", warnings.get(0)[1]);
+        assertSame(first, warnings.get(0)[2]);
+    }
+
+    @Test
     void namedArmWinsAndOtherArmFollowsRestoredBody() {
         ModelPart body = part(0, 100);
         ModelPart left = part(0, 0);

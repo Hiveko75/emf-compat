@@ -87,7 +87,8 @@ final class TrainAccess {
     /** Discard partial samples on failure, so an unavailable lever always appears fully at rest. */
     float[] angles(Object train, Object controls, float partial, Function<Object, Object> contextOf) {
         try {
-            for (Object actor : (List<?>) actors.invoke(train)) {
+            if (!(actors.invoke(train) instanceof List<?> entries)) return new float[]{0f, 0f, 1f};
+            for (Object actor : entries) {
                 Object context = contextOf.apply(actor);
                 Context fields = Context.TYPES.get(context.getClass());
                 if (!controls.equals(fields.local.get(context))) continue;

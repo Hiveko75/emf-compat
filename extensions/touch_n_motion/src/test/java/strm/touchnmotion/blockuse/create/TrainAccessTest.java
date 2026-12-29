@@ -88,6 +88,8 @@ class TrainAccessTest {
     void dataMayBeMissingOrIncompatible() throws Exception {
         TrainAccess api = access();
         Train train = new Train();
+        train.actors = null;
+        assertArrayEquals(new float[]{0, 0, 1}, api.angles(train, "target", 1f, Function.identity()));
         for (Object actor : List.of(new Object(), new Actor("other", null), new Actor("target", null),
                 new Actor("target", "unrelated"))) {
             train.actors = List.of(actor);

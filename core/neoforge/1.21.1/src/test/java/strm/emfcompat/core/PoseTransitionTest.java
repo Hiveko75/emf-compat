@@ -117,6 +117,28 @@ class PoseTransitionTest {
     }
 
     @Test
+    void suddenYawAndRollRestartAtTheLastVisibleRotation() {
+        ModelPart target = part(0, 0);
+        target.yRot = .5f;
+        target.zRot = .25f;
+        pose(new PoseSnapshot(target));
+        float yaw = live.yRot;
+        float roll = live.zRot;
+        frame(2);
+        target.yRot = -1.5f;
+        live.yRot = 0;
+        pose(new PoseSnapshot(target));
+        assertEquals(yaw + (-1.5f - yaw) * STEP, live.yRot, EPS);
+        assertEquals(roll + (.25f - roll) * STEP, live.zRot, EPS);
+        frame(3);
+        roll = live.zRot;
+        live.zRot = 0;
+        target.zRot = -1.5f;
+        pose(new PoseSnapshot(target));
+        assertEquals(roll + (-1.5f - roll) * STEP, live.zRot, EPS);
+    }
+
+    @Test
     void reappearingRotationStartsFromFadingOutputWithoutMovingThePivot() {
         PoseSnapshot rotation = new PoseSnapshot(part(.5f, 42), true);
         live.x = 7;
