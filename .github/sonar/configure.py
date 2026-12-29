@@ -47,7 +47,10 @@ def configure():
         "sonar.projectKey": "Hiveko75_emf-compat",
         "sonar.organization": "hiveko75",
         "sonar.sourceEncoding": "UTF-8",
-        "sonar.sources": ".github,tools,extensions/parcool/resourcepack,extensions/touch_n_motion/docs",
+        "sonar.sources": ".github,tools,extensions/parcool/resourcepack",
+        # A tracked QA script lives in an ignored docs directory. The scanner
+        # runs on a fresh checkout with explicit roots outside build outputs.
+        "sonar.scm.exclusions.disabled": "true",
         "sonar.exclusions": "tools/publish/test_publish.py",
         "sonar.tests": "tools/publish/test_publish.py",
         "sonar.python.version": "3.13",
@@ -70,6 +73,8 @@ def configure():
             if not tests:
                 raise ValueError(f"No test bytecode for {folder}")
             settings[prefix + "tests"] = "src/test/java"
+            if folder == "extensions/touch_n_motion":
+                settings[prefix + "tests"] += ",docs/contact_cleanup_qa.py"
             settings[prefix + "java.test.binaries"] = ",".join(tests)
     settings["sonar.modules"] = ",".join(modules)
     Path("sonar-project.properties").write_text(
