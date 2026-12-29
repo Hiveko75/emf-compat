@@ -10,9 +10,6 @@ import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
-
 /**
  * Reads which of Hackers 'n Slashers' animation layers are currently playing on a player.
  *
@@ -133,86 +130,13 @@ public final class HnSCompat {
      * with a stance — and only captures when it does.</p>
      */
     public static boolean isStanceActive(AbstractClientPlayer player) {
-        if (!isLayerActive(player, POSE_LAYER)) {
-            return false;
-        }
-        Boolean hasStance = heldItemHasStance(player);
-        if (hasStance != null) {
-            return hasStance;
-        }
-        // The preset API moved or went away: fall back to recognising the placeholder by name.
-        ResourceLocation playing = currentPoseAnim(player);
-        return playing == null || !IDLE_PLACEHOLDER.equals(playing);
+        return isLayerActive(player, POSE_LAYER) && Stance.API.active(player);
     }
 
-    /** The empty animation the stance layer holds when the item has no stance of its own. */
-    private static final ResourceLocation IDLE_PLACEHOLDER = layer("idle");
-
-    // Resolved once, reflectively: the mod is not on the compile classpath (see the class comment).
-    private static boolean reflectionResolved;
-    private static Method resolvePresetStats;
-    private static Field presetStances;
-    private static Field stancesOnIdle;
-    private static Field currentPoseAnim;
-
-    private static void resolveReflection() {
-        if (reflectionResolved) {
-            return;
-        }
-        reflectionResolved = true;
-        try {
-            Class<?> itemHelper = Class.forName("net.dndats.hackersandslashers.utils.helper.ItemHelper");
-            resolvePresetStats = itemHelper.getMethod("resolvePresetStats", ItemStack.class);
-            Class<?> preset = Class.forName("net.dndats.hackersandslashers.datapacks.models.WeaponStatOverride");
-            presetStances = preset.getField("stances");
-            stancesOnIdle = presetStances.getType().getField("onIdle");
-        } catch (Throwable t) {
-            resolvePresetStats = null;
-        }
-        try {
-            currentPoseAnim = Class.forName("net.dndats.api.animations.HnSPlayerPoseController")
-                    .getField("currentPoseAnim");
-        } catch (Throwable t) {
-            currentPoseAnim = null;
-        }
-    }
-
-    /**
-     * Whether the main-hand item has a stance preset, exactly as the mod's own pose handler decides
-     * it; {@code null} if that could not be asked.
-     */
-    private static Boolean heldItemHasStance(AbstractClientPlayer player) {
-        resolveReflection();
-        if (resolvePresetStats == null) {
-            return null;
-        }
-        try {
-            Object preset = resolvePresetStats.invoke(null, player.getMainHandItem());
-            if (preset == null) {
-                return false;
-            }
-            Object stances = presetStances.get(preset);
-            return stances != null && stancesOnIdle.get(stances) != null;
-        } catch (Throwable t) {
-            return null;
-        }
-    }
-
-    /** The animation the stance layer is playing, or {@code null} if it cannot be read. */
-    private static ResourceLocation currentPoseAnim(AbstractClientPlayer player) {
-        resolveReflection();
-        if (currentPoseAnim == null) {
-            return null;
-        }
-        try {
-            IAnimation animation = PlayerAnimationAccess.getPlayerAnimationLayer(player, POSE_LAYER);
-            if (animation == null || !currentPoseAnim.getDeclaringClass().isInstance(animation)) {
-                return null;
-            }
-            return (ResourceLocation) currentPoseAnim.get(animation);
-        } catch (Throwable t) {
-            return null;
-        }
+    private static final class Stance {
+        static final StanceAccess<AbstractClientPlayer> API = new StanceAccess<>(
+                Class::forName, ItemStack.class, AbstractClientPlayer::getMainHandItem,
+                player -> PlayerAnimationAccess.getPlayerAnimationLayer(player, POSE_LAYER), layer("idle"));
     }
 
     private static boolean isLayerActive(AbstractClientPlayer player, ResourceLocation layer) {

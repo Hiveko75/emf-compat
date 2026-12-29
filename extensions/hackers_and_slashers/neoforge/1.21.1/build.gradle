@@ -52,6 +52,7 @@ sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 repositories {
     mavenLocal()
+    mavenCentral()
     maven { url = 'https://repo.redlance.org/public' }
     maven { url = 'https://maven.kosmx.dev/' }
     exclusiveContent {
@@ -71,6 +72,13 @@ dependencies {
     // publishes its layer ids, so the library is all this addon needs to compile — the mod's own
     // jar is on no Maven and is not required here. See HnSCompat.
     compileOnly 'com.zigythebird.playeranim:PlayerAnimationLibNeo:1.1.6+mc.1.21.1'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {

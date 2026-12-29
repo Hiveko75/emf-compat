@@ -90,10 +90,7 @@ public class PlayerModelMixin {
 
         UUID uuid = player.getUUID();
 
-        if (!EMFCompatHnSMod.isEnabled()
-                || EMFCompatCore.isLocalPlayerInFirstPerson(uuid)
-                || (EMFCompatHnSMod.isLocalPlayerInFirstPerson(player)
-                    && HnSCompat.isFirstPersonAnimationActive(player))) {
+        if (emfcompat$skipPose(player, uuid)) {
             PoseManager.clearPoses(uuid, SOURCE);
             PoseManager.clearPoses(uuid, POSE_SOURCE);
             return;
@@ -126,6 +123,20 @@ public class PlayerModelMixin {
             return;
         }
 
+        emfcompat$saveAction(player, model, uuid, arms, bodyBase);
+    }
+
+    @Unique
+    private static boolean emfcompat$skipPose(AbstractClientPlayer player, UUID uuid) {
+        return !EMFCompatHnSMod.isEnabled()
+                || EMFCompatCore.isLocalPlayerInFirstPerson(uuid)
+                || (EMFCompatHnSMod.isLocalPlayerInFirstPerson(player)
+                    && HnSCompat.isFirstPersonAnimationActive(player));
+    }
+
+    @Unique
+    private static void emfcompat$saveAction(AbstractClientPlayer player, PlayerModel<AbstractClientPlayer> model,
+                                             UUID uuid, PoseSnapshot[] arms, Vector3f bodyBase) {
         // Hold the legs as well, so a lunge or a roll keeps its stance instead of walking through
         // it. Two safeguards, both borrowed from the Better Combat addon: rotation-only, which
         // keeps the legs pivoted at the hip rather than detaching them, and only while roughly
