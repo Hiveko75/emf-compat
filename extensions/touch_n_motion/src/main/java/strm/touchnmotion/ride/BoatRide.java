@@ -89,7 +89,7 @@ public final class BoatRide implements InteractionProvider {
         float seated;
         /** How far the hands are on a cannon's breech instead of the paddles, and where on it they last were. */
         float aim;
-        Vec3[] breech;
+        final BreechTargets breech = new BreechTargets();
         final float[] free = new float[2], along = new float[2];
         final boolean[] resting = new boolean[2];
         final float[] miss = new float[2], gap = new float[2];
@@ -146,7 +146,7 @@ public final class BoatRide implements InteractionProvider {
                 }
                 state.seated = 0;
                 state.aim = 0;
-                state.breech = null;
+                state.breech.clear();
             }
             context.decide(player.getVehicle() instanceof Boat ? "passenger" : "off");
             return;
@@ -212,14 +212,17 @@ public final class BoatRide implements InteractionProvider {
         Vec3 origin = boat.getPosition(partial);
         float heading = (float) Math.toRadians(Mth.lerp(partial, boat.yRotO, boat.getYRot()));
         if (breech != null) {
-            state.breech = new Vec3[]{breech[0].subtract(origin).yRot(heading),
-                    breech[1].subtract(origin).yRot(heading)};
+            state.breech.capture(heading,
+                    breech[0].x - origin.x, breech[0].y - origin.y, breech[0].z - origin.z,
+                    breech[1].x - origin.x, breech[1].y - origin.y, breech[1].z - origin.z);
         }
         state.aim += ((breech != null ? 1f : 0f) - state.aim) * Smoothing.follow(dt, AIM_SECONDS);
-        float aim = state.breech == null ? 0f : Ease.smooth(state.aim);
+        float aim = state.breech.present() ? Ease.smooth(state.aim) : 0f;
         if (aim > 1e-3f) {
-            right = right.lerp(origin.add(state.breech[0].yRot(-heading)), aim);
-            left = left.lerp(origin.add(state.breech[1].yRot(-heading)), aim);
+            var r = state.breech.right(heading);
+            var l = state.breech.left(heading);
+            right = right.lerp(origin.add(r.x, r.y, r.z), aim);
+            left = left.lerp(origin.add(l.x, l.y, l.z), aim);
             rightAt = Body.model(frame, right);
             leftAt = Body.model(frame, left);
         }

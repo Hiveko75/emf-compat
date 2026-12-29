@@ -64,10 +64,6 @@ public final class PlantReach implements InteractionProvider {
     private static final double BELOW_SHOULDER = 0.25;
     /** How far clear of the hitbox, blocks, a reached point has to be. */
     private static final double BODY_MARGIN = 0.05;
-    /** A plant this far behind the shoulder, blocks, is out of the hand's way. */
-    private static final double BEHIND = 0.1;
-    /** A plant on the wrong side of the body by more than this, blocks, is the other hand's. */
-    private static final double ACROSS = 0.05;
 
     private PlantReach() {
     }
@@ -344,8 +340,8 @@ public final class PlantReach implements InteractionProvider {
     }
 
     private static boolean acceptable(Vec3 point, AABB footprint, Vec3 centre, Vec3 side, Vec3 from, Vec3 ahead) {
-        return !footprint.contains(point.x, (footprint.minY + footprint.maxY) * .5, point.z)
-                && point.subtract(centre).dot(side) >= ACROSS && point.subtract(from).dot(ahead) >= -BEHIND;
+        return CanopyContact.acceptable(footprint.contains(point.x, (footprint.minY + footprint.maxY) * .5, point.z),
+                point.subtract(centre).dot(side), point.subtract(from).dot(ahead));
     }
 
     /** Radians: as far from hanging as an arm is held out over a field. */
@@ -405,9 +401,8 @@ public final class PlantReach implements InteractionProvider {
             // on the hand's side - otherwise, in a field or on the edge between two blocks, the hand
             // went for the feet.
             point = outside(point, box, footprint, side);
-            if (point == null || point.distanceToSqr(from) > from.distanceToSqr(hanging)) continue;
-            if (point.subtract(centre).dot(side) < ACROSS) continue;
-            if (point.subtract(from).dot(ahead) < -BEHIND) continue;
+            if (point == null || !CanopyContact.withinReach(point.distanceToSqr(from), from.distanceToSqr(hanging))) continue;
+            if (!CanopyContact.acceptable(false, point.subtract(centre).dot(side), point.subtract(from).dot(ahead))) continue;
             double distance = point.distanceTo(hanging);
             if (distance < bestDistance) {
                 best = point;

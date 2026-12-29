@@ -4,6 +4,17 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CanopyContactTest {
+    @Test
+    void skipsBlockedRimsAndOutOfReachPointsBeforeRanking() {
+        assertFalse(CanopyContact.acceptable(true, 0.2, 0));
+        assertFalse(CanopyContact.acceptable(false, 0.049, 0));
+        assertFalse(CanopyContact.acceptable(false, 0.2, -0.11));
+        assertTrue(CanopyContact.acceptable(false, 0.05, -0.1));
+        double reach = 0.6875 * 0.6875;
+        assertFalse(CanopyContact.withinReach(0.325 * 0.325 + 0.6125 * 0.6125, reach));
+        assertTrue(CanopyContact.withinReach(0.325 * 0.325 + 0.55 * 0.55, reach));
+    }
+
     @Test void walkingAlongContinuousRowTouchesRimWithoutTrailingOrOrbiting() {
         for (double x = .1; x < 3.9; x += .02) {
             double block = Math.floor(x);

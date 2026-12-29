@@ -5,6 +5,14 @@ import java.util.List;
 
 /** Intersections of a straight arm's horizontal reach circle with a plant's top rectangle. */
 public final class CanopyContact {
+    /** A possible contact has to clear the body and stay on this hand's side. */
+    static boolean acceptable(boolean insideBody, double across, double ahead) {
+        return !insideBody && across >= 0.05 && ahead >= -0.1;
+    }
+
+    static boolean withinReach(double distanceSquared, double reachSquared) {
+        return distanceSquared <= reachSquared;
+    }
     record Point(double x, double z) {}
     public record Edge(double x, double y, double z) {}
 

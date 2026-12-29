@@ -28,13 +28,17 @@ public final class FlightAnimationSupport {
                 return test.inverts() != test.tester().apply(net.minecraft.nbt.ByteTag.valueOf(true));
             } catch (Exception | LinkageError unavailable) {
                 // Older ETF builds may lack the matcher. Defer unknown queries to EMF.
-                return switch (instruction.trim()) {
-                    case "1" -> Boolean.TRUE;
-                    case "0" -> Boolean.FALSE;
-                    default -> null;
-                };
+                return literalFallback(instruction);
             }
         });
+    }
+
+    static Boolean literalFallback(String instruction) {
+        return switch (instruction.trim()) {
+            case "1" -> Boolean.TRUE;
+            case "0" -> Boolean.FALSE;
+            default -> null;
+        };
     }
 
     private FlightAnimationSupport() {

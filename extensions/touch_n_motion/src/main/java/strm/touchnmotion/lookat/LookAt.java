@@ -74,8 +74,6 @@ public final class LookAt implements InteractionProvider {
     /** Idle this long, seconds, before the head starts looking round, when the setting says nothing. */
     private static final double IDLE_SECONDS = 5.0;
     private static final double[] IDLE_CHOICES = {1, 2, 3, 5, 8, 12, 20, 30};
-    /** A turn of the camera smaller than this, degrees, still counts as idle. */
-    private static final float LOOK_JITTER = 0.5f;
     private static final double RANGE = 8.0;
     /** Who to look at is chosen this often, not every frame: the creatures round the player and a line of sight to each. */
     private static final long PICK_EVERY_NANOS = 150_000_000L;
@@ -102,7 +100,7 @@ public final class LookAt implements InteractionProvider {
     }
 
     private static final class State {
-        float lastYaw = Float.NaN, lastPitch;
+        final CameraMotion camera = new CameraMotion();
         int lastSlot = -1;
         boolean lastCrouching;
         long idleSince, pickedAt;
@@ -176,17 +174,12 @@ public final class LookAt implements InteractionProvider {
         // Idle: standing and nothing done for a while. Walking, the camera turning, a swing, an
         // item in use, a jump, a crouch or another hotbar slot all count as doing something.
         float yRot = player.getYRot(), xRot = player.getXRot();
-        boolean looked = Float.isNaN(state.lastYaw)
-                || Math.abs(yRot - state.lastYaw) > LOOK_JITTER || Math.abs(xRot - state.lastPitch) > LOOK_JITTER;
+        boolean looked = state.camera.moved(yRot, xRot);
         int slot = strm.touchnmotion.platform.Platform.selectedSlot(player);
         boolean crouching = player.isCrouching();
         boolean still = player.isPassenger() ? player.getVehicle().getDeltaMovement().horizontalDistanceSqr() < .0004 : Body.planted(player);
         boolean acted = looked || !still || strm.touchnmotion.platform.Platform.swinging(player) || player.isUsingItem()
                 || slot != state.lastSlot || crouching != state.lastCrouching;
-        if (looked) {
-            state.lastYaw = yRot;
-            state.lastPitch = xRot;
-        }
         state.lastSlot = slot;
         state.lastCrouching = crouching;
         if (acted || state.idleSince == 0) state.idleSince = now;

@@ -80,6 +80,10 @@ public final class SeatSpring {
 
     /** The spring as the body shows it: left behind is a lean back (-xRot), pushed right a lean left (-zRot), driven down a bow forward. */
     public Lean lean(Shape shape) {
+        return lean(shape, off, rate);
+    }
+
+    static Lean lean(Shape shape, double[] off, double[] rate) {
         float give = (float) off[0] * shape.give(), down = (float) Math.max(0.0, -off[2]);
         float pitch = soft(give, give < 0 ? shape.back() : shape.forward()) + soft(down * shape.bow(), shape.bowLimit());
         float pitchRate = softRate(give, give < 0 ? shape.back() : shape.forward(), (float) rate[0] * shape.give());

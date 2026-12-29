@@ -6,6 +6,13 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FlightAnimationSupportTest {
+    @Test
+    void missingMatcherOnlyHandlesLiteralBytes() {
+        assertEquals(Boolean.TRUE, FlightAnimationSupport.literalFallback(" 1 "));
+        assertEquals(Boolean.FALSE, FlightAnimationSupport.literalFallback("0"));
+        assertNull(FlightAnimationSupport.literalFallback("exists:true"));
+    }
+
     @AfterEach
     void reset() {
         FlightAnimationSupport.reset();

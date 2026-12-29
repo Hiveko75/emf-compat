@@ -43,13 +43,7 @@ public final class ClientHands {
     private static List<ItemStack> slots = List.of();
     private static final strm.touchnmotion.blockuse.MenuWork MENU_WORK = new strm.touchnmotion.blockuse.MenuWork();
     private static final java.util.ArrayDeque<HandsWork> WORK = new java.util.ArrayDeque<>();
-    /** The block our last accepted click used and when, game time; the block whose screen is up, {@code null} with none or not a block's. */
-    private static BlockPos used, menuPos;
-    private static long usedAt;
-    private static boolean menuUp;
-    private static int menuId = -1;
-    /** A screen that comes up this soon after a block was used, ticks, is that block's. */
-    private static final int OPENED_TICKS = 20;
+    private static final MenuOrigin<BlockPos> MENU_ORIGIN = new MenuOrigin<>();
 
     private ClientHands() {
     }
@@ -64,8 +58,7 @@ public final class ClientHands {
     public static void used(BlockPos pos) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
-        used = pos.immutable();
-        usedAt = mc.level.getGameTime();
+        MENU_ORIGIN.used(pos.immutable(), mc.level.getGameTime());
     }
 
     /** Whether our own player has a container's screen up - one opened in the world, not their own inventory. */
@@ -76,22 +69,17 @@ public final class ClientHands {
 
     /** The block whose screen our own player has up; {@code null} with none, or one no block opened. */
     public static BlockPos ownMenuPos() {
-        return ownMenu() ? menuPos : null;
+        return ownMenu() ? MENU_ORIGIN.current() : null;
     }
 
     private static void watchMenu(Minecraft mc) {
         boolean up = ownMenu();
         int id = up ? mc.player.containerMenu.containerId : -1;
-        if (up && (!menuUp || id != menuId)) {
-            menuPos = used != null && mc.level != null && mc.level.getGameTime() >= usedAt
-                    && mc.level.getGameTime() - usedAt <= OPENED_TICKS ? used : null;
-            used = null;
+        if (mc.level == null) MENU_ORIGIN.reset();
+        else if (MENU_ORIGIN.watch(id, mc.level.getGameTime())) {
             MENU_WORK.clear();
             slots = List.of();
         }
-        menuId = id;
-        if (!up) menuPos = null;
-        menuUp = up;
     }
 
     /** Once a client tick: our own state, sent when it has changed or is due again. */
@@ -202,7 +190,7 @@ public final class ClientHands {
         HandsDetails details = new HandsDetails(strm.touchnmotion.blockuse.aeronautics.CockpitControls.ownWheel(player),
                 typing == null ? 0 : Typewriter.pressedKeys(), breaking,
                 strm.touchnmotion.lead.LeadHold.heldHand(player), strm.touchnmotion.ride.CannonAim.ownAiming(player));
-        return new HandsState(0, flags, block, face, x, y, z, entity, throttle, typing, key, menu, actions, drive, drivePos, menu == 0 ? null : menuPos, details);
+        return new HandsState(0, flags, block, face, x, y, z, entity, throttle, typing, key, menu, actions, drive, drivePos, menu == 0 ? null : MENU_ORIGIN.current(), details);
     }
 
     /** Our own game accepted a click a gesture answers: others are told, so they need not guess. */
@@ -268,13 +256,10 @@ public final class ClientHands {
         HEARD.clear();
         sent = HandsState.NOTHING;
         sentAgo = actions = 0;
-        usedAt = 0;
+        MENU_ORIGIN.reset();
         slots = List.of();
         MENU_WORK.clear();
         WORK.clear();
-        used = menuPos = null;
-        menuUp = false;
-        menuId = -1;
         strm.touchnmotion.blockuse.aeronautics.CockpitControls.forgetOwnWheel();
     }
 }
