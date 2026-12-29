@@ -70,7 +70,8 @@ REQUIRED_SOURCES = {
     "core/shared": {"BodyStates.java", "ConfigRegistry.java", "PoseSources.java", "CrouchCapture.java",
                     "PoseRestoration.java", "PoseInterpolator.java", "ConfigRows.java"},
     "extensions/essential/fabric": {"WingTips.java", "WingPairs.java", "CosmeticCatalog.java",
-                                    "WingMeasurement.java", "WingAccess.java", "MixinRegistration.java"},
+                                    "WingMeasurement.java", "WingAccess.java", "MixinRegistration.java",
+                                    "WingCapture.java", "WingEmitters.java"},
     "extensions/touch_n_motion": {
         "HandInput.java", "ModAccess.java", "CanopySearch.java", "CannonMethods.java",
         "ModBinding.java", "SimControls.java", "ShadowPass.java", "PlayerApis.java",
@@ -80,13 +81,14 @@ REQUIRED_SOURCES = {
         "CockpitContact.java", "MountGeometry.java", "HandTarget.java",
         "PaddleStroke.java", "TurnFooting.java", "FootGrounding.java", "ReachTarget.java", "LowReach.java",
         "BoatRide.java", "HandsDetails.java", "HandsState.java",
+        "TerrainBalance.java", "LeverStep.java", "NeaCompat.java", "CannonAim.java",
         "SableAccess.java", "RopeAccess.java", "SubLevels.java", "AeronauticRopes.java",
         "PoseInertia.java", "PhysicsAssembler.java", "ClientWorld.java", "WheelAnchor.java", "CitadelParts.java",
     },
     "extensions/equipments/neoforge/1.21.1": {"TextureLayout.java", "ShellPart.java"},
     "extensions/parcool/neoforge/1.21.1": {
         "ActionAccess.java", "CarryAccess.java", "BarSwing.java", "LedgeSearch.java",
-        "ParCoolHandIK.java", "PackBlend.java",
+        "ParCoolHandIK.java", "PackBlend.java", "ParCoolPackVariables.java",
     },
     "extensions/hackers_and_slashers/neoforge/1.21.1": {"StanceAccess.java", "BodyBridge.java"},
 }
