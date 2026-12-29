@@ -85,7 +85,7 @@ dependencies {
     compileOnly files(layout.buildDirectory.file('extracted-aeronautics/simulated-neoforge.jar'))
 
     // Create Cosmonautics (rocketnautics) — optional at runtime; compiled against a stripped jar.
-    cosmonauticsShaded 'maven.modrinth:create-cosmonatics:26.07.272'
+    cosmonauticsShaded 'maven.modrinth:micg1iTH:26.07.272'
     compileOnly files(layout.buildDirectory.file('libs/cosmonautics-26.07.272-stripped.jar'))
 }
 

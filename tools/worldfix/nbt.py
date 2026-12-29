@@ -1,7 +1,10 @@
 """A small reader and writer of Minecraft's NBT (gzipped, big-endian): enough to edit a level.dat.
 
 Values come back as (type id, value) pairs so that what is written is what was read."""
-import gzip, struct
+import gzip
+import struct
+import tempfile
+from pathlib import Path
 
 END, BYTE, SHORT, INT, LONG, FLOAT, DOUBLE, BYTES, STRING, LIST, COMPOUND, INTS, LONGS = range(13)
 _FMT = {BYTE: ">b", SHORT: ">h", INT: ">i", LONG: ">q", FLOAT: ">f", DOUBLE: ">d"}
@@ -75,12 +78,21 @@ def _write(kind, v):
 
 
 def load(path):
-    src = _In(gzip.open(path, "rb").read())
+    with gzip.open(path, "rb") as stream:
+        src = _In(stream.read())
     kind = src.num(">b")
     name = src.text()
     return name, _read(src, kind)
 
 
 def save(path, name, root):
-    with gzip.open(path, "wb") as out:
-        out.write(struct.pack(">b", COMPOUND) + _text(name) + _write(COMPOUND, root))
+    path = Path(path)
+    payload = struct.pack(">b", COMPOUND) + _text(name) + _write(COMPOUND, root)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        pending = Path(tmp.name)
+    try:
+        with gzip.open(pending, "wb") as out:
+            out.write(payload)
+        pending.replace(path)
+    finally:
+        pending.unlink(missing_ok=True)

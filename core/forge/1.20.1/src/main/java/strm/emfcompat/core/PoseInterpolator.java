@@ -67,7 +67,7 @@ public final class PoseInterpolator {
      */
     private static final float TAU_SECONDS = 0.07f;
 
-    /** Frames longer than this are hitches (or a loading pause); the fade holds still through them. */
+    /** Limit the effect of hitches without freezing fades during sustained low FPS. */
     private static final float MAX_FRAME_SECONDS = 0.1f;
 
     /**
@@ -169,10 +169,11 @@ public final class PoseInterpolator {
             return;
         }
         float dt = (now - previous) / 1_000_000_000f;
-        // A hitch would jump the fade to its end; a paused game would run it while nothing else
-        // moves. Both are answered by simply not advancing.
-        boolean skip = dt <= 0f || dt > MAX_FRAME_SECONDS || Minecraft.getInstance().isPaused();
-        frameSeconds = skip ? 0f : dt;
+        frameSeconds = fadeStep(dt, Minecraft.getInstance().isPaused());
+    }
+
+    static float fadeStep(float dt, boolean paused) {
+        return paused || !(dt > 0f) ? 0f : Math.min(dt, MAX_FRAME_SECONDS);
     }
 
     /**

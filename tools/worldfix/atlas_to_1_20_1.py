@@ -1,6 +1,6 @@
 """Makes a copy of the ATLAS world (saved by 1.21.1 with the NeoForge profile's mods) openable by 1.20.1.
 
-    python3 tools/worldfix/atlas_to_1_20_1.py "<world folder>"
+    python3 tools/worldfix/atlas_to_1_20_1.py "<world folder>" ["<new destination>"]
 
 A game does not take a world back to an older version, and refuses one that names a dimension of a
 mod it does not have. So, in that folder: every dimension that is not the game's own is dropped
@@ -8,13 +8,22 @@ from level.dat, the level is marked as saved by 1.20.1, the player is dropped (t
 format 1.20.1 does not read - the player starts at the world's spawn), and the datapack's function
 folder gets the name 1.20.1 looks for. The chunks are left as they are: blocks 1.20.1 does not
 know come out as air."""
-import shutil, sys
+import shutil
+import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import nbt
 
-world = Path(sys.argv[1])
+if len(sys.argv) not in (2, 3):
+    raise SystemExit(__doc__)
+source = Path(sys.argv[1]).resolve(strict=True)
+world = (Path(sys.argv[2]) if len(sys.argv) == 3 else source.with_name(source.name + "-1.20.1")).resolve()
+if world == source or source in world.parents or world.exists():
+    raise SystemExit("Choose a new destination outside the original world.")
+if not (source / "level.dat").is_file() or any(p.is_symlink() for p in source.rglob("*")):
+    raise SystemExit("Expected a world with level.dat and no symbolic links.")
+shutil.copytree(source, world)
 name, root = nbt.load(world / "level.dat")
 data = root["Data"][1]
 dims = data["WorldGenSettings"][1]["dimensions"][1]

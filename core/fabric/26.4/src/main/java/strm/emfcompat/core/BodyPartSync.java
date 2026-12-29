@@ -78,10 +78,12 @@ public final class BodyPartSync {
     }
 
     /** Normalises an angular delta to the [-π, π] range. */
-    private static float angleDelta(float current, float base) {
+    static float angleDelta(float current, float base) {
         float delta = current - base;
-        while (delta > (float) Math.PI) delta -= 2.0f * (float) Math.PI;
-        while (delta < -(float) Math.PI) delta += 2.0f * (float) Math.PI;
+        if (!Float.isFinite(delta)) return 0f;
+        delta %= 2.0f * (float) Math.PI;
+        if (delta > (float) Math.PI) delta -= 2.0f * (float) Math.PI;
+        if (delta < -(float) Math.PI) delta += 2.0f * (float) Math.PI;
         return delta;
     }
 

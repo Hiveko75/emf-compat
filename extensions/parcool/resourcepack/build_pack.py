@@ -148,6 +148,9 @@ def main(argv: list[str]) -> None:
         raise SystemExit(__doc__)
     source, target_dir = Path(argv[0]), Path(argv[1])
     out = target_dir / (BUILTIN_ID if builtin else PACK_NAME)
+    source = source.resolve(strict=True)
+    if out.is_symlink() or source == out.resolve() or out.resolve() in source.parents:
+        raise SystemExit("The output must not contain the source pack or be a link.")
     if out.exists():
         shutil.rmtree(out)
     (out / CEM).mkdir(parents=True)

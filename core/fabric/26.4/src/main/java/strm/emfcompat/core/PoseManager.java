@@ -233,6 +233,7 @@ public final class PoseManager {
             var it = entitySavedPosesBySource.entrySet().iterator();
             while (it.hasNext()) {
                 var entry = it.next();
+                if (activeUUIDs.contains(entry.getKey())) continue;
                 var sources = entry.getValue();
                 sources.remove(source);
                 if (sources.isEmpty()) {
@@ -310,7 +311,10 @@ public final class PoseManager {
         // addon keeps capturing.
         if (!EMFCompatCore.isCompatEnabled()) return null;
         SavedPoses defaultPoses = entitySavedPoses.get(uuid);
-        Map<String, SavedPoses> sources = entitySavedPosesBySource.get(uuid);
+        return merge(defaultPoses, entitySavedPosesBySource.get(uuid));
+    }
+
+    static SavedPoses merge(SavedPoses defaultPoses, Map<String, SavedPoses> sources) {
         if (sources == null || sources.isEmpty()) {
             return defaultPoses;
         }
@@ -327,23 +331,18 @@ public final class PoseManager {
         PoseSnapshot rightArm = null;
         Vector3f bodyBase = null;
 
-        // The default source is the lowest-priority base.
-        if (defaultPoses != null) {
-            if (defaultPoses.parts() != null) parts.putAll(defaultPoses.parts());
-            leftArm = defaultPoses.leftArm();
-            rightArm = defaultPoses.rightArm();
-            bodyBase = defaultPoses.bodyBase();
-        }
-
-        // Only allocate + sort when there's actually more than one named source to order.
+        // A named action wins ties with the default, but a seat below zero does not.
         Collection<Map.Entry<String, SavedPoses>> ordered;
-        if (sources.size() > 1) {
+        if (sources.size() > 1 || defaultPoses != null) {
             List<Map.Entry<String, SavedPoses>> list = new ArrayList<>(sources.entrySet());
-            // Ascending priority; ties broken by source name so the merge is fully deterministic
-            // (never relies on HashMap iteration order).
             list.sort(Comparator
                     .comparingInt((Map.Entry<String, SavedPoses> e) -> priorityOf(e.getKey()))
                     .thenComparing(Map.Entry::getKey));
+            if (defaultPoses != null) {
+                int index = 0;
+                while (index < list.size() && priorityOf(list.get(index).getKey()) < 0) index++;
+                list.add(index, Map.entry(DEFAULT_SOURCE, defaultPoses));
+            }
             ordered = list;
         } else {
             ordered = sources.entrySet();

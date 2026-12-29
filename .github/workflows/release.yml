@@ -29,7 +29,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
+      - name: Resolve release tag
+        id: meta
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          git check-ref-format "refs/tags/$TAG"
+          [[ "$TAG" == v* ]]
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ steps.meta.outputs.tag }}
+          persist-credentials: false
+
+      - name: Verify the selected tag matches the triggering revision
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$(git rev-parse HEAD)"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
       - name: Set up JDK 25, 21 and 17
         uses: actions/setup-java@v4
@@ -45,10 +64,6 @@ jobs:
 
       - name: Make installed JDKs visible to Gradle toolchains
         run: echo "org.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64" >> ~/.gradle/gradle.properties
-
-      - name: Resolve release tag
-        id: meta
-        run: echo "tag=${{ github.event.inputs.tag || github.ref_name }}" >> "$GITHUB_OUTPUT"
 
       # См. build.yml — core сначала, иначе Loom падает на конфигурации расширений.
       - name: Build core modules first
