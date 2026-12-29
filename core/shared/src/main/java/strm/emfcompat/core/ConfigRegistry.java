@@ -158,7 +158,8 @@ public final class ConfigRegistry {
         public final List<BooleanOption> booleans = new CopyOnWriteArrayList<>();
         /** The groups in the order they were first asked for; the unnamed one only once used. */
         public final List<Group> groups = new CopyOnWriteArrayList<>();
-        private volatile BooleanOption master;
+        private final Object registrationLock = new Object();
+        private BooleanOption master;
 
         Section(String id, String title) {
             this.id = id;
@@ -174,7 +175,7 @@ public final class ConfigRegistry {
 
         /** Returns the group for {@code groupId}, creating it with {@code groupTitle} on first use. */
         public Group group(String groupId, String groupTitle) {
-            synchronized (this) {
+            synchronized (registrationLock) {
                 for (Group g : groups) {
                     if (g.id.equals(groupId)) {
                         return g;
@@ -193,7 +194,7 @@ public final class ConfigRegistry {
          */
         public Section master(String key, String label, boolean defaultValue,
                               String onText, String onTooltip, String offText, String offTooltip) {
-            synchronized (this) {
+            synchronized (registrationLock) {
                 master = new BooleanOption(key, label, defaultValue, onText, onTooltip, offText, offTooltip, DEFAULT_GROUP, null);
                 DEFAULTS.put(key, defaultValue);
                 booleans.add(0, master);
@@ -206,11 +207,13 @@ public final class ConfigRegistry {
 
         /** The section's master option, or {@code null} when it has none. */
         public BooleanOption master() {
-            return master;
+            synchronized (registrationLock) {
+                return master;
+            }
         }
 
         void add(BooleanOption opt) {
-            synchronized (this) {
+            synchronized (registrationLock) {
                 DEFAULTS.put(opt.key, opt.defaultValue);
                 booleans.add(opt);
                 gate(opt);

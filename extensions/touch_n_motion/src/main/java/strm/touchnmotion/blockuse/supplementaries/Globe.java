@@ -35,7 +35,7 @@ public final class Globe implements BlockTarget {
     private record Seen(BlockState block, float rotation, Vec3 side) {
         @Override
         public boolean equals(Object o) {
-            return o instanceof Seen s && s.block == block && s.rotation == rotation;
+            return o instanceof Seen s && s.block == block && Float.compare(s.rotation, rotation) == 0;
         }
 
         @Override

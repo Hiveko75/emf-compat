@@ -80,7 +80,9 @@ def patch(jem_text: str) -> str:
     models = jem["models"]
     if any(m.get("model") == MODULE for m in models):
         return json.dumps(jem, indent=1)
-    index = next(i for i, m in enumerate(models) if m.get("model") == AFTER)
+    index = next((i for i, m in enumerate(models) if m.get("model") == AFTER), None)
+    if index is None:
+        raise SystemExit(f"FA+Player model is missing the insertion point {AFTER}")
     models.insert(index + 1, {"part": "root", "id": "root", "invertAxis": "xy",
                               "translate": [0, 0, 0], "model": MODULE})
     for model in models:

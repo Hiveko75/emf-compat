@@ -2,7 +2,7 @@ package strm.touchnmotion.buttonpress.aeronautics;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 import strm.touchnmotion.buttonpress.*;
-public class ThrottleEffortTest {
+class ThrottleEffortTest {
     @Test void idleAndFreshSignalDoNotInventResistance() {
         ThrottleEffort m = new ThrottleEffort();
         for (int i = 0; i < 200; i++) m.advance(15, true, false, .02, i == 0);

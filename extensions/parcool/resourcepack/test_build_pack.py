@@ -6,6 +6,10 @@ import build_pack
 
 
 class PackSafetyTest(unittest.TestCase):
+    def test_missing_anchor_rejected(self):
+        with self.assertRaisesRegex(SystemExit, 'insertion point'):
+            build_pack.patch('{"models": []}')
+
     def test_output_must_not_own_source(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

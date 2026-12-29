@@ -31,10 +31,11 @@ class WheelGeometryTest {
         }
     }
     @Test void steeringUsesRadiansAndMountTranslationInsideFacingRotation() {
+        float quarter = (float) (java.lang.Math.PI / 2);
         for (boolean floor : new boolean[]{true, false}) {
-            for (float yaw : new float[]{0, 1.57f, 3.14f, 4.71f}) {
+            for (float yaw : new float[]{0, quarter, 2 * quarter, 3 * quarter}) {
                 Quaternionf facing = new Quaternionf().rotationYXZ(yaw, 1.5707964f, 0);
-                for (float angle : new float[]{-3.14f, -.785f, 0, .785f, 3.14f}) {
+                for (float angle : new float[]{-2 * quarter, -quarter / 2, 0, quarter / 2, 2 * quarter}) {
                     Vector3f model = new Vector3f(1, .5f, .5f);
                     Vector3f expected = new Matrix4f().translate(.5f, .5f, .5f).rotate(facing)
                             .translate(0, .40625f, floor ? -.3125f : .3125f).rotateY(angle)

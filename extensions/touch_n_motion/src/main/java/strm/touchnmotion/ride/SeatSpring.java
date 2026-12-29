@@ -99,7 +99,8 @@ public final class SeatSpring {
         tick = -1;
         moving = false;
         at = speed = went = shove = Vec3.ZERO;
-        for (int i = 0; i < 3; i++) off[i] = rate[i] = 0;
+        java.util.Arrays.fill(off, 0);
+        java.util.Arrays.fill(rate, 0);
     }
 
     static float softRate(float value, float limit, float velocity) {

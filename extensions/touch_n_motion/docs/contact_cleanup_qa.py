@@ -37,7 +37,9 @@ setup = cases()
 setup = [step for step in setup if step.get('cmd') != 'gamemode survival']
 for step in setup:
     if step.get('craft', {}).get('local') == [.75, 2, 1.0]: step['craft']['local'] = [.95, 2, 1.5]
-cut = next(i for i, step in enumerate(setup) if step.get('craft', {}).get('action') == 'circle')
+cut = next((i for i, step in enumerate(setup) if step.get('craft', {}).get('action') == 'circle'), None)
+if cut is None:
+    raise SystemExit('Missing circle action in the contact test setup')
 # Prepare the native strand, without waiting through the old long circle sequence.
 setup = setup[:cut]
 setup += [{'config': {'transport.onAcceleration': False, 'footgrounding.trace': True}},

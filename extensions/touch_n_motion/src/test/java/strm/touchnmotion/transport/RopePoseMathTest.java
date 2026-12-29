@@ -2,7 +2,7 @@ package strm.touchnmotion.transport;
 import org.joml.Vector3d;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
-public class RopePoseMathTest {
+class RopePoseMathTest {
     @Test void ropeIsTakenOnlyBesideTheBody() {
         assertFalse(RopePoseMath.beside(new org.joml.Vector3f(0, 0, -10), false), "straight ahead");
         assertFalse(RopePoseMath.beside(new org.joml.Vector3f(0, 0, 10), false), "behind");

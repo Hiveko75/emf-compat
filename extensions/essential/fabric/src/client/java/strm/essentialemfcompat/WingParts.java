@@ -36,7 +36,8 @@ final class WingParts {
             parent = Arrays.copyOf(parent, count * 2);
         }
         bones[count] = bone;
-        start[count] = end[count] = corner;
+        start[count] = corner;
+        end[count] = corner;
         parent[count] = open;
         open = count++;
     }
