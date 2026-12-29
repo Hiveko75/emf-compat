@@ -38,6 +38,8 @@ jobs:
           ./gradlew :core-fabric-26.4:jar --stacktrace
           ./gradlew -I ../../.github/sonar/bytecode.gradle :core-fabric-26.4:analysisBytecode :essential-fabric-26.4:analysisBytecode :nea-fabric-26.4:analysisBytecode :touch-n-motion:26.4-fabric:analysisBytecode --stacktrace
       - name: Compile the remaining source sets for analysis
+        env:
+          ORG_GRADLE_PROJECT_compileForgeTestRuntime: 'true'
         run: |
           echo 'org.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64' >> ~/.gradle/gradle.properties
           # Loom resolves the Core dependencies during add-on configuration.
