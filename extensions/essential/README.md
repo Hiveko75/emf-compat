@@ -8,6 +8,25 @@ It also leaves out the elytra on a player who wears Essential wings, and lets **
 
 Both Fabric builds use the same sources. The part that follows EMF is the one of [upstream PR #83](https://github.com/victorkozhokin/emf-compat/pull/83) at [a52d53b](https://github.com/Hiveko75/emf-compat/commit/a52d53b954074f9b810ca067c5c7fe9dcf1ae373); the wings part and the 26.4 build exist in this fork only.
 
+## Inspect cosmetic slots
+
+Open the Essential wardrobe and wait for it to load. Return to a world and run
+`/emfcompat catalog`. This client command writes a new UTF-8 file under
+`logs/emf-compat-catalog-<timestamp>.json` in the game instance. Chat shows
+the file name and number of entries. If export fails, check `logs/latest.log`.
+
+The report covers every cosmetic in Essential's loaded catalog, including
+unowned items. The server may omit unavailable items. No account, outfit
+or ownership data is exported. Back and Wings entries come first, followed
+by everything else. Each row keeps the cosmetic ID, English display name,
+category IDs and labels, and equipment slot. The category flags match the
+English name or ID, ignoring case. Unknown labels fall back to their IDs.
+
+Look for `backCategory` and `matchesWingSlot` both set to true. The report
+counts these rows in `backInWingsSlotCount`. The slot check uses the same
+exact `WINGS` comparison as the renderer. Visibility, equipment and the
+player's settings still determine whether the elytra is hidden in game.
+
 ## How it works
 
 Minecraft 26.3 and 26.4 pose the player body once per frame, and EMF animates it straight after that. Essential's cosmetics layer then poses the model a second time before it reads where the parts are, which puts every part back into the vanilla pose. This addon keeps the EMF pose through that second call, so Essential reads the same pose the body is drawn with.

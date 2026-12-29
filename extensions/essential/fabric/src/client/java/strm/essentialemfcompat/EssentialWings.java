@@ -104,7 +104,11 @@ public final class EssentialWings {
     }
 
     private static boolean isWings(Access a, Object instance) throws ReflectiveOperationException {
-        return WINGS.equals(a.slotId.invoke(a.slot.invoke(a.cosmetic.invoke(instance))));
+        return isWingSlot(a.slotId.invoke(a.slot.invoke(a.cosmetic.invoke(instance))));
+    }
+
+    static boolean isWingSlot(Object slotId) {
+        return WINGS.equals(slotId);
     }
 
     /** False while an emote or another cosmetic hides the wings, or everything on the body. */

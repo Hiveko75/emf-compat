@@ -28,6 +28,7 @@ public class EssentialEMFCompatClient implements ClientModInitializer {
     public void onInitializeClient() {
         EssentialMixins.add(); // if Essential was not in place yet at preLaunch
         EssentialMixins.checkTargets();
+        CosmeticCatalog.register();
         // Core reads its file in its own client entrypoint. Either addon can initialize first.
         ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
             if (migrateEnabled(EMFCompatConfig.get().booleans)) EMFCompatConfig.save();
