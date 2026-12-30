@@ -1,5 +1,6 @@
 package strm.touchnmotion.interaction;
 import strm.emfcompat.core.ik.Skeleton;
+import strm.emfcompat.core.ik.IKFrame;
 
 import strm.emfcompat.core.ik.OneBoneIK;
 import net.minecraft.client.model.geom.ModelPart;
@@ -146,27 +147,42 @@ public final class HandContacts {
         var frame = InteractionRuntime.frame(uuid);
         if (state == null || state.player == null || frame == null || !EMFCompatCore.isCompatEnabled()
                 || EMFCompatCore.isLocalPlayerInFirstPerson(uuid)) return;
+        fitReach(uuid, state, frame, parts, Body.planted(state.player));
+    }
+
+    private static void fitReach(UUID uuid, State state, IKFrame frame, Function<String, ModelPart> parts, boolean planted) {
         float weight = 0;
         Key chosen = null;
-        boolean still = Body.planted(state.player);
-        if (still) for (var entry : state.targets.entrySet()) {
+        Vec3 point = null;
+        if (planted) for (var entry : state.targets.entrySet()) {
             Key key = entry.getKey();
             if (!key.source.equals("DoorHold") && !key.source.equals("Furniture")) continue;
             float w = InteractionRuntime.weight(uuid, key.hand, key.source);
-            if (w > weight && entry.getValue().world() != null) { weight = w; chosen = key; }
+            if (!(w > weight)) continue;
+            Vec3 candidate = entry.getValue().world();
+            if (candidate == null) continue;
+            weight = w;
+            chosen = key;
+            point = candidate;
         }
         Vector3f other = null;
         if (chosen != null) {
-            state.lastReach.set(Body.model(frame, state.targets.get(chosen).world()));
+            // A moving space may become unavailable. Use the point we actually validated.
+            state.lastReach.set(Body.model(frame, point));
             state.rightReach = chosen.hand == Effector.RIGHT_ARM;
-            Key opposite = new Key(chosen.source, Effector.arm(!state.rightReach));
-            Target anchor = state.targets.get(opposite);
-            if (anchor != null && anchor.world() != null && InteractionRuntime.weight(uuid, opposite.hand, opposite.source) > .1f)
-                other = Body.model(frame, anchor.world());
+            other = oppositeReach(uuid, state, frame, chosen.source);
         }
         state.reach.angleLimit = (float) Math.toRadians(state.player.isCrouching() ? 5 : 10);
         if (weight > .001f || state.reach.active())
             strm.touchnmotion.torso.LowReach.apply(parts, state.rightReach, state.lastReach, other, weight, state.reach);
+    }
+
+    private static Vector3f oppositeReach(UUID uuid, State state, IKFrame frame, String source) {
+        Key opposite = new Key(source, Effector.arm(!state.rightReach));
+        Target anchor = state.targets.get(opposite);
+        if (anchor == null || !(InteractionRuntime.weight(uuid, opposite.hand, source) > .1f)) return null;
+        Vec3 point = anchor.world();
+        return point == null ? null : Body.model(frame, point);
     }
 
     /** Model-space targets for native contact verification; no extra solve or time advancement. */
@@ -225,53 +241,62 @@ public final class HandContacts {
             if (world == null) return;
             Vector3f point = Body.model(frame, world);
             if (anchor instanceof Anchor fixed && fixed.normal != null && key.source.equals("WallHand")) {
-                Vec3 normal = fixed.space.refresh().directionToWorld(fixed.normal);
-                Vector3f modelNormal = Body.model(frame, world.add(normal)).sub(point).normalize();
-                Vector3f fitted = PlaneContact.fit(new Vector3f(arm.x, arm.y, arm.z), point, modelNormal, Skeleton.ARM_TO_PALM);
-                if (fitted != null) {
-                    long now = System.nanoTime();
-                    long[] checked = state.wallChecked.computeIfAbsent(key, k -> new long[2]);
-                    Vec3 fitWorld = frame.jointWorld(fitted);
-                    Vec3 localFit = fixed.space.refresh().toLocal(fitWorld);
-                    Vec3 previousFit = state.wallCheckedPoint.get(key);
-                    if (checked[0] == 0 || now - checked[0] > WALL_CHECK_NANOS
-                            || previousFit == null || previousFit.distanceToSqr(localFit) > .04 * .04) {
-                        state.wallCheckedPoint.put(key, localFit);
-                        var face = strm.touchnmotion.wallhand.WallSurface.clip(state.player,
-                                fitWorld.add(normal.scale(.08)), fitWorld.subtract(normal.scale(.08)),
-                                java.util.List.of(fixed.space.refresh()));
-                        checked[0] = now;
-                        checked[1] = face != null && face.normal().dot(normal) > .9 && face.position().distanceTo(fitWorld) < .04 ? 1 : 0;
-                    }
-                    if (checked[1] != 0) point = fitted;
-                }
+                point = wallPoint(state, key, fixed, frame, arm, point, world);
+            } else if (key.source.equals("PlantReach")) {
+                point = plantPoint(frame, arm, state.plantBounds.get(key.hand), point);
             }
-            if (key.source.equals("PlantReach")) {
-                var box = state.plantBounds.get(key.hand);
-                Vec3 shoulder = frame.jointWorld(new Vector3f(arm.x, arm.y, arm.z));
-                double length = frame.jointWorld(new Vector3f(arm.x, arm.y + Skeleton.ARM_TO_PALM, arm.z)).distanceTo(shoulder);
-                if (box != null) {
-                    var edge = strm.touchnmotion.plantreach.CanopyContact.edge(
-                            shoulder.x, shoulder.y, shoulder.z, length,
-                            box.minX, box.maxX, box.minY, Math.min(shoulder.y - .25, box.maxY - .05), box.minZ, box.maxZ);
-                    if (edge != null) point = Body.model(frame, new Vec3(edge.x(), edge.y(), edge.z()));
-                }
-            }
-            if (mainModel) state.drawnTargets.put(key, new float[]{point.x, point.y, point.z,
-                    anchor.length()});
-            if (anchor.rotation() == Rotation.KEEP_ROLL) { OneBoneIK.turnTowards(arm, point, w, false); return; }
-            float[] original = base.get(key.hand);
-            if (original == null) return;
-            if (anchor.rotation() == Rotation.AXIS) {
-                // The runtime already aimed this arm. Correct from the pre-IK pose, not its
-                // weighted result, so the contact's ownership weight is applied exactly once.
-                float[] angles = ContactAim.palmRotation(original,
-                        point.x - arm.x, point.y - arm.y, point.z - arm.z, w);
-                arm.setRotation(angles[0], angles[1], angles[2]);
-                return;
-            }
-            float[] angles = ContactAim.rotation(original, point.x - arm.x, point.y - arm.y, point.z - arm.z, w);
-            arm.setRotation(angles[0], angles[1], angles[2]);
+            if (mainModel) state.drawnTargets.put(key, new float[]{point.x, point.y, point.z, anchor.length()});
+            Rotation rotation = anchor.rotation();
+            turnArm(arm, rotation, point, w, rotation == Rotation.KEEP_ROLL ? null : base.get(key.hand));
         });
+    }
+
+    private static Vector3f wallPoint(State state, Key key, Anchor fixed, IKFrame frame,
+                                      ModelPart arm, Vector3f point, Vec3 world) {
+        Vec3 normal = fixed.space.refresh().directionToWorld(fixed.normal);
+        Vector3f modelNormal = Body.model(frame, world.add(normal)).sub(point).normalize();
+        Vector3f fitted = PlaneContact.fit(new Vector3f(arm.x, arm.y, arm.z), point, modelNormal, Skeleton.ARM_TO_PALM);
+        if (fitted != null) {
+            long now = System.nanoTime();
+            long[] checked = state.wallChecked.computeIfAbsent(key, k -> new long[2]);
+            Vec3 fitWorld = frame.jointWorld(fitted);
+            Vec3 localFit = fixed.space.refresh().toLocal(fitWorld);
+            Vec3 previousFit = state.wallCheckedPoint.get(key);
+            if (checked[0] == 0 || now - checked[0] > WALL_CHECK_NANOS
+                    || previousFit == null || previousFit.distanceToSqr(localFit) > .04 * .04) {
+                state.wallCheckedPoint.put(key, localFit);
+                var face = strm.touchnmotion.wallhand.WallSurface.clip(state.player,
+                        fitWorld.add(normal.scale(.08)), fitWorld.subtract(normal.scale(.08)),
+                        java.util.List.of(fixed.space.refresh()));
+                checked[0] = now;
+                checked[1] = face != null && face.normal().dot(normal) > .9 && face.position().distanceTo(fitWorld) < .04 ? 1 : 0;
+            }
+            if (checked[1] != 0) return fitted;
+        }
+        return point;
+    }
+
+    private static Vector3f plantPoint(IKFrame frame, ModelPart arm, net.minecraft.world.phys.AABB box, Vector3f point) {
+        if (box == null) return point;
+        Vec3 shoulder = frame.jointWorld(new Vector3f(arm.x, arm.y, arm.z));
+        double length = frame.jointWorld(new Vector3f(arm.x, arm.y + Skeleton.ARM_TO_PALM, arm.z)).distanceTo(shoulder);
+        var edge = strm.touchnmotion.plantreach.CanopyContact.edge(
+                shoulder.x, shoulder.y, shoulder.z, length,
+                box.minX, box.maxX, box.minY, Math.min(shoulder.y - .25, box.maxY - .05), box.minZ, box.maxZ);
+        return edge == null ? point : Body.model(frame, new Vec3(edge.x(), edge.y(), edge.z()));
+    }
+
+    private static void turnArm(ModelPart arm, Rotation rotation, Vector3f point, float weight, float[] original) {
+        if (rotation == Rotation.KEEP_ROLL) {
+            OneBoneIK.turnTowards(arm, point, weight, false);
+            return;
+        }
+        if (original == null) return;
+        // The preliminary IK already used the ownership weight. Start again from the pre-IK pose.
+        float x = point.x - arm.x, y = point.y - arm.y, z = point.z - arm.z;
+        float[] angles = rotation == Rotation.AXIS
+                ? ContactAim.palmRotation(original, x, y, z, weight)
+                : ContactAim.rotation(original, x, y, z, weight);
+        arm.setRotation(angles[0], angles[1], angles[2]);
     }
 }
