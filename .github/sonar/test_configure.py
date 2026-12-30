@@ -8,7 +8,12 @@ import configure
 class AnalysisConfigurationTest(unittest.TestCase):
     def test_scanner_inputs(self):
         roots = configure.source_roots()
-        self.assertIn("src/client/java", roots["extensions/essential/fabric"])
+        essential = "extensions/essential/fabric"
+        for root in ("src/client/java", "src/modern/java", "src/contrails16/java", "src/test/modern/java"):
+            self.assertIn(root, roots[essential])
+        for version in ("26.1.2", "1.21.11", "1.21.1"):
+            self.assertIn("src/client/java", roots[f"{essential}/{version}"])
+        self.assertIn("src/test/java", roots[f"{essential}/1.21.1"])
         self.assertIn("platform/fabric-26.4/java", roots["extensions/touch_n_motion"])
         self.assertIn("src/test/java", roots["extensions/touch_n_motion"])
         self.assertIn("src/test/neoforge/java", roots["extensions/touch_n_motion"])
@@ -31,7 +36,8 @@ class AnalysisConfigurationTest(unittest.TestCase):
                 configure.coverage("core/fabric/26.4")
 
     def test_new_java_suites_require_nonempty_reports(self):
-        for folder in ("extensions/equipments/neoforge/1.21.1", "extensions/touch_n_motion",
+        for folder in ("extensions/essential/fabric/1.21.1",
+                       "extensions/equipments/neoforge/1.21.1", "extensions/touch_n_motion",
                        "extensions/nea/shared", "extensions/nea/neoforge/1.21.1",
                        "extensions/watut/shared", "extensions/watut/neoforge/1.21.1",
                        "extensions/parcool/neoforge/1.21.1", "extensions/hackers_and_slashers/neoforge/1.21.1",

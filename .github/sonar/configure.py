@@ -72,6 +72,7 @@ REQUIRED_SOURCES = {
     "extensions/essential/fabric": {"WingTips.java", "WingPairs.java", "CosmeticCatalog.java",
                                     "WingMeasurement.java", "WingAccess.java", "MixinRegistration.java",
                                     "WingCapture.java", "WingEmitters.java", "EssentialWings.java"},
+    "extensions/essential/fabric/1.21.1": {"LegacyTrails.java"},
     "extensions/touch_n_motion": {
         "HandInput.java", "ModAccess.java", "CanopySearch.java", "CannonMethods.java",
         "ModBinding.java", "SimControls.java", "ShadowPass.java", "PlayerApis.java",
@@ -127,7 +128,7 @@ def coverage(folder):
         base /= "26.4"
     elif folder == "extensions/touch_n_motion":
         base /= "versions/1.21.1-neoforge"
-    elif not folder.startswith("core/") and base not in (
+    elif not folder.startswith(("core/", "extensions/essential/fabric/")) and base not in (
             Path("extensions/gliders/fabric/26.2"), Path("extensions/equipments/neoforge/1.21.1"),
             Path("extensions/parcool/neoforge/1.21.1"), Path("extensions/hackers_and_slashers/neoforge/1.21.1"),
             Path("extensions/takeaseat/neoforge/1.21.1"), Path("extensions/nea/neoforge/1.21.1"),
@@ -180,7 +181,7 @@ def configure():
         binaries, tests, libraries, test_libraries, source = bytecode(folder)
         settings.setdefault("sonar.java.binaries", binaries[0])
         settings[prefix + "projectBaseDir"] = folder
-        test_roots = roots & {"src/test/java", "src/test/neoforge/java"}
+        test_roots = roots & {"src/test/java", "src/test/neoforge/java", "src/test/modern/java"}
         sources = roots - test_roots
         if (Path(folder) / "stonecutter.gradle.kts").is_file():
             sources.add("stonecutter.gradle.kts")
