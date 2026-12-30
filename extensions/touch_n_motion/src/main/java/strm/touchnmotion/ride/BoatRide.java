@@ -184,14 +184,20 @@ public final class BoatRide implements InteractionProvider {
     public void collect(InteractionContext context, List<Candidate> out) {
         AbstractClientPlayer player = context.player();
         State state = STATES.seen(player.getUUID(), context.now()).value;
-        if (!(player.getVehicle() instanceof Boat boat) || boat.getFirstPassenger() != player) {
+        var vehicle = player.getVehicle();
+        if (!(vehicle instanceof Boat boat) || boat.getFirstPassenger() != player) {
             if (state.riding) {
                 TorsoLean.drop(player.getUUID());
                 state.clear();
             }
-            context.decide(player.getVehicle() instanceof Boat ? "passenger" : "off");
+            context.decide(vehicle instanceof Boat ? "passenger" : "off");
             return;
         }
+        row(context, out, boat, state);
+    }
+
+    private void row(InteractionContext context, List<Candidate> out, Boat boat, State state) {
+        AbstractClientPlayer player = context.player();
         float partial = strm.touchnmotion.platform.Platform.partialTick(false);
         IKFrame frame = context.frame();
         Vec3 first = handle(boat, 0, partial), second = handle(boat, 1, partial);
@@ -204,28 +210,15 @@ public final class BoatRide implements InteractionProvider {
         state.riding = true;
         double dt = context.dt();
         Riders.carried(player);
-        boolean pulling = false;
-        for (int hand = 0; hand < 2; hand++) {
-            int side = (hand == 0) == firstRight ? 0 : 1;
-            Vector3f at = hand == 0 ? rightAt : leftAt;
-            pulling |= sampleStroke(state.strokes[hand], boat, frame, side, partial, -at.z, dt);
-        }
+        int rightSide = firstRight ? 0 : 1;
+        int leftSide = 1 - rightSide;
+        boolean pulling = sampleStroke(state.strokes[0], boat, frame, rightSide, partial, -rightAt.z, dt);
+        // Both springs must advance even when the first paddle is active.
+        pulling |= sampleStroke(state.strokes[1], boat, frame, leftSide, partial, -leftAt.z, dt);
         state.seated += (1f - state.seated) * Smoothing.follow(dt, 0.25);
         // Rowing on one side the other paddle does not move: that hand is laid on the gunwale instead, to steady the body.
-        float leaning = -state.pitch.value;
-        for (int hand = 0; hand < 2; hand++) {
-            float free = state.restWeight(hand);
-            if (free < 1e-3f) continue;
-            int side = (hand == 0) == firstRight ? 0 : 1;
-            Vec3 rest = gunwale(state.along, state.resting, hand, boat, side, frame, shoulder(hand == 0 ? -HALF_SHOULDERS : HALF_SHOULDERS, leaning, SIT_BACK), partial, dt);
-            if (hand == 0) {
-                right = right.lerp(rest, free);
-                rightAt = Body.model(frame, right);
-            } else {
-                left = left.lerp(rest, free);
-                leftAt = Body.model(frame, left);
-            }
-        }
+        Vec3 rightGrip = restingGrip(context, state, boat, 0, rightSide, right, partial);
+        Vec3 leftGrip = restingGrip(context, state, boat, 1, leftSide, left, partial);
         // Aiming a boat's cannon the hands leave the paddles for its breech, and go round with it.
         Vec3[] breech = CannonAim.grips(boat, player, partial, context.now());
         Vec3 origin = boat.getPosition(partial);
@@ -234,15 +227,24 @@ public final class BoatRide implements InteractionProvider {
         if (aim > 1e-3f) {
             var r = state.breech.right(heading);
             var l = state.breech.left(heading);
-            right = right.lerp(origin.add(r.x, r.y, r.z), aim);
-            left = left.lerp(origin.add(l.x, l.y, l.z), aim);
-            rightAt = Body.model(frame, right);
-            leftAt = Body.model(frame, left);
+            rightGrip = rightGrip.lerp(origin.add(r.x, r.y, r.z), aim);
+            leftGrip = leftGrip.lerp(origin.add(l.x, l.y, l.z), aim);
         }
+        // Only transform the final grip, even if both the seat and cannon contributed.
+        if (!rightGrip.equals(right)) rightAt = Body.model(frame, rightGrip);
+        if (!leftGrip.equals(left)) leftAt = Body.model(frame, leftGrip);
         state.balance(rightAt, leftAt, aim, dt);
-
-        boolean held = Riders.hold(out, id(), TIMING, frame, right, left, MAX_REACH);
+        boolean held = Riders.hold(out, id(), TIMING, frame, rightGrip, leftGrip, MAX_REACH);
         context.decide(action(held, aim, pulling));
+    }
+
+    private static Vec3 restingGrip(InteractionContext context, State state, Boat boat, int hand,
+                                    int side, Vec3 handle, float partial) {
+        float free = state.restWeight(hand);
+        if (free < 1e-3f) return handle;
+        Vector3f pivot = shoulder(hand == 0 ? -HALF_SHOULDERS : HALF_SHOULDERS, -state.pitch.value, SIT_BACK);
+        Vec3 rest = gunwale(state.along, state.resting, hand, boat, side, context.frame(), pivot, partial, context.dt());
+        return handle.lerp(rest, free);
     }
 
     static String action(boolean held, float aim, boolean pulling) {

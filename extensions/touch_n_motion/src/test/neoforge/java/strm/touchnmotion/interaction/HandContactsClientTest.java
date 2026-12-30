@@ -65,9 +65,9 @@ class HandContactsClientTest extends ClientFixture {
     void lateGripAppliesTheOriginalPoseWeightOnceAndHonoursRelease() {
         var point = new Vector3f(2, 4, -7);
         var target = new HandContacts.Target() {
-            public Vec3 world() { return frame.jointWorld(point); }
-            public HandContacts.Pass pass() { return HandContacts.Pass.LATE; }
-            public HandContacts.Rotation rotation() { return HandContacts.Rotation.AXIS; }
+            @Override public Vec3 world() { return frame.jointWorld(point); }
+            @Override public HandContacts.Pass pass() { return HandContacts.Pass.LATE; }
+            @Override public HandContacts.Rotation rotation() { return HandContacts.Rotation.AXIS; }
         };
         HandContacts.remember(context(), "wheel", RIGHT_ARM, target);
         HandContacts.apply(id, name -> arm, original, true);

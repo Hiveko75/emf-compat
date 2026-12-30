@@ -239,16 +239,20 @@ public final class HandContacts {
             if (w < 1e-3f || arm == null || InteractionRuntime.releasing(uuid, key.hand, key.source)) return;
             Vec3 world = anchor.valid() ? anchor.world() : null;
             if (world == null) return;
-            Vector3f point = Body.model(frame, world);
-            if (anchor instanceof Anchor fixed && fixed.normal != null && key.source.equals("WallHand")) {
-                point = wallPoint(state, key, fixed, frame, arm, point, world);
-            } else if (key.source.equals("PlantReach")) {
-                point = plantPoint(frame, arm, state.plantBounds.get(key.hand), point);
-            }
+            Vector3f point = contactPoint(state, key, anchor, frame, arm, world);
             if (mainModel) state.drawnTargets.put(key, new float[]{point.x, point.y, point.z, anchor.length()});
             Rotation rotation = anchor.rotation();
             turnArm(arm, rotation, point, w, rotation == Rotation.KEEP_ROLL ? null : base.get(key.hand));
         });
+    }
+
+    private static Vector3f contactPoint(State state, Key key, Target anchor, IKFrame frame, ModelPart arm, Vec3 world) {
+        Vector3f point = Body.model(frame, world);
+        if (anchor instanceof Anchor fixed && fixed.normal != null && key.source.equals("WallHand"))
+            return wallPoint(state, key, fixed, frame, arm, point, world);
+        if (key.source.equals("PlantReach"))
+            return plantPoint(frame, arm, state.plantBounds.get(key.hand), point);
+        return point;
     }
 
     private static Vector3f wallPoint(State state, Key key, Anchor fixed, IKFrame frame,
