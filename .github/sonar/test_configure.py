@@ -89,7 +89,9 @@ class AnalysisConfigurationTest(unittest.TestCase):
     def test_client_reports_require_executed_game_code(self):
         folder = "extensions/touch_n_motion"
         required = configure.REQUIRED_SOURCES[folder]
-        for missing in ("ClientHands.java", "Gesture.java", "LookAt.java", "SignRead.java", "PoseRunner.java"):
+        for missing in ("ClientHands.java", "Gesture.java", "LookAt.java", "SignRead.java", "PoseRunner.java",
+                        "HandContacts.java", "ContactAim.java", "PlaneContact.java", "CanopyContact.java",
+                        "BoatRide.java", "SupportSearch.java", "BraceMath.java", "RopePoseMath.java"):
             with self.subTest(missing=missing):
                 self.assertIn(missing, required)
                 report = configure.ET.Element("report")
