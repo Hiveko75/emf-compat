@@ -106,6 +106,8 @@ REQUIRED_SOURCES = {
 def verify_sources(folder, report):
     """A populated module report can still lose an entire source set."""
     required = REQUIRED_SOURCES.get("core/shared" if folder.startswith("core/") else folder)
+    if folder == "core/fabric/26.4":
+        required = required | {"PoseManager.java", "EMFCompatConfig.java"}
     if not required:
         return
     measured = set()

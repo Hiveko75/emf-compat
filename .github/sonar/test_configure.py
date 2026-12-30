@@ -62,6 +62,18 @@ class AnalysisConfigurationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "CosmeticCatalog.java"):
             configure.verify_sources("extensions/essential/fabric", root)
 
+    def test_26_4_requires_live_settings_and_frame_coverage(self):
+        report = configure.ET.Element("report")
+        for name in configure.REQUIRED_SOURCES["core/shared"]:
+            source = configure.ET.SubElement(report, "sourcefile", name=name)
+            configure.ET.SubElement(source, "counter", type="LINE", covered="1")
+        for name in ("EMFCompatConfig.java", "PoseManager.java"):
+            with self.assertRaisesRegex(ValueError, name):
+                configure.verify_sources("core/fabric/26.4", report)
+            source = configure.ET.SubElement(report, "sourcefile", name=name)
+            configure.ET.SubElement(source, "counter", type="LINE", covered="1")
+        configure.verify_sources("core/fabric/26.4", report)
+
     def test_pose_tests_must_measure_every_loader(self):
         required = configure.REQUIRED_SOURCES["core/shared"]
         report = configure.ET.Element("report")
