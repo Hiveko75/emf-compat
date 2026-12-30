@@ -71,7 +71,7 @@ REQUIRED_SOURCES = {
                     "PoseRestoration.java", "PoseInterpolator.java", "ConfigRows.java"},
     "extensions/essential/fabric": {"WingTips.java", "WingPairs.java", "CosmeticCatalog.java",
                                     "WingMeasurement.java", "WingAccess.java", "MixinRegistration.java",
-                                    "WingCapture.java", "WingEmitters.java"},
+                                    "WingCapture.java", "WingEmitters.java", "EssentialWings.java"},
     "extensions/touch_n_motion": {
         "HandInput.java", "ModAccess.java", "CanopySearch.java", "CannonMethods.java",
         "ModBinding.java", "SimControls.java", "ShadowPass.java", "PlayerApis.java",
