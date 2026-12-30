@@ -6,7 +6,6 @@ import org.joml.Vector3f;
 import strm.touchnmotion.interaction.Smoothing;
 import strm.touchnmotion.torso.PelvisFollow;
 import strm.emfcompat.core.ik.IKFrame;
-import traben.entity_model_features.models.animation.state.EMFState;
 import java.util.function.Function;
 import strm.touchnmotion.interaction.FrameClock;
 import strm.touchnmotion.torso.Stride;
@@ -29,7 +28,7 @@ final class WallStance {
         boolean moving = strm.touchnmotion.interaction.Anchor.velocity(player).horizontalDistanceSqr() > .0004;
         boolean ground = enabled && player.onGround() && !player.isPassenger();
 
-        float counter = EMFState.getFrameCounter();
+        float counter = FrameClock.current();
         double dt = clock.tick(counter, System.nanoTime());
         if (dt >= 0) {
             turn += ( (ground ? requestedTurn : 0) - turn) * Smoothing.follow(dt, .16);

@@ -119,6 +119,24 @@ class BlockFlowTest extends ClientFixture {
     }
 
     @Test
+    void tableSupportReleasesBrieflyBeforeForgettingTheTarget() {
+        var table = mock(dev.simulated_team.simulated.content.blocks.nav_table.NavTableBlock.class);
+        var definition = Blocks.STONE.getStateDefinition();
+        when(table.getStateDefinition()).thenReturn(definition);
+        block = mock(BlockState.class);
+        when(block.getBlock()).thenReturn(table);
+        var use = BlockUse.INSTANCE;
+        assertTrue(step(use, 10).startsWith("hover"));
+        assertEquals(2, offers.getFirst().aims().size());
+        assertEquals(Candidate.Swing.QUIET, offers.getFirst().swing());
+        sight = null;
+        assertTrue(step(use, 30).startsWith("hover"));
+        assertEquals(2, offers.getFirst().aims().size());
+        assertEquals("none", step(use, 400));
+        assertTrue(offers.isEmpty());
+    }
+
+    @Test
     void menuPositionSurvivesLookingAwayButDistanceStillMatters() {
         block = Blocks.CRAFTING_TABLE.defaultBlockState();
         inputs.when(() -> Inputs.menuPos(player)).thenReturn(POS);
@@ -170,6 +188,51 @@ class BlockFlowTest extends ClientFixture {
         when(player.getPose()).thenReturn(Pose.STANDING);
         anchor.when(() -> Anchor.speed(player)).thenReturn(1.0);
         assertEquals("off:moving", step(buttons, 20));
+    }
+
+    @Test
+    void handFollowsTheDoorHingeAndIgnoresIronAndUpperHalves() {
+        var door = strm.touchnmotion.doorhold.DoorHold.INSTANCE;
+        frame = IKFrame.capture(new Matrix4f(), new Vec3(.5, .8, .25));
+        block = Blocks.OAK_DOOR.defaultBlockState();
+        String first = step(door, 10);
+        assertEquals(1, offers.size());
+        block = block.cycle(net.minecraft.world.level.block.DoorBlock.HINGE);
+        String second = step(door, 10);
+        assertEquals(1, offers.size());
+        assertNotEquals(first, second);
+        block = block.cycle(net.minecraft.world.level.block.DoorBlock.HALF);
+        assertEquals("none", step(door, 10));
+        block = Blocks.IRON_DOOR.defaultBlockState();
+        assertEquals("none", step(door, 10));
+        when(player.isPassenger()).thenReturn(true);
+        assertEquals("off:state", step(door, 10));
+    }
+
+    @Test
+    void floorButtonUsesTheFootWithoutReservingEitherArm() {
+        block = Blocks.STONE_BUTTON.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.ButtonBlock.FACE,
+                        net.minecraft.world.level.block.state.properties.AttachFace.FLOOR);
+        frame = IKFrame.capture(new Matrix4f(), new Vec3(.625, -1.375, -.25));
+        when(player.getEyePosition()).thenReturn(new Vec3(.5, .15, 0));
+        assertTrue(step(ButtonPress.INSTANCE, 10).startsWith("foot-"));
+        assertTrue(offers.isEmpty());
+        block = block.setValue(BlockStateProperties.POWERED, true);
+        assertTrue(step(ButtonPress.INSTANCE, 20).startsWith("stamp-"));
+        assertTrue(offers.isEmpty());
+    }
+
+    @Test
+    void lookingAtATargetBeyondArmReachProducesNoContact() {
+        block = Blocks.NOTE_BLOCK.defaultBlockState();
+        frame = IKFrame.capture(new Matrix4f(), new Vec3(.5, .375, 4));
+        assertEquals("out-of-reach", step(BlockUse.INSTANCE, 10));
+        assertTrue(offers.isEmpty());
+        anchor.when(() -> Anchor.speed(player)).thenReturn(2.0);
+        assertEquals("none", step(BlockUse.INSTANCE, 20));
+        when(player.isSleeping()).thenReturn(true);
+        assertEquals("off:state", step(BlockUse.INSTANCE, 20));
     }
 
     @Test

@@ -30,11 +30,24 @@ import strm.touchnmotion.seat.SeatedBody;
  * each saying only what is its own; this class seats, chooses the hand, carries it over and back.
  */
 public final class CockpitControls implements InteractionProvider {
-    public static final CockpitControls INSTANCE = new CockpitControls();
     private static final EntityStates<State> STATES = new EntityStates<>(State::new);
     private static final SteeringWheel WHEEL = new SteeringWheel();
     /** The controls by the seat, in the order a held one is looked for. */
     static final List<CockpitControl> CONTROLS = List.of(new ThrottleControl(), new TypewriterControl(), new HandleLeverControl());
+    public static final CockpitControls INSTANCE = new CockpitControls();
+
+    private final BlockTarget wheelTarget;
+    private final List<CockpitControl> controls;
+
+    public CockpitControls() {
+        this(WHEEL, CONTROLS);
+    }
+
+    CockpitControls(BlockTarget wheelTarget, List<CockpitControl> controls) {
+        this.wheelTarget = wheelTarget;
+        this.controls = List.copyOf(controls);
+    }
+
     private static final Vector3f[] SHOULDERS = {new Vector3f(-5, 2, 0), new Vector3f(5, 2, 0)};
     private static final Candidate.Timing TIMING = new Candidate.Timing(.12, .18, .06);
     private static final class State {
@@ -190,7 +203,7 @@ public final class CockpitControls implements InteractionProvider {
         return true;
     }
 
-    private static BlockHitResult selectWheel(AbstractClientPlayer player, State state) {
+    private BlockHitResult selectWheel(AbstractClientPlayer player, State state) {
         // Our own sight as it is now: the game's hit follows the view eased between two ticks, and its
         // first frames after a sudden turn sweep across the other side - a lever there took the wrong hand.
         var sight = player == net.minecraft.client.Minecraft.getInstance().player ? player.pick(3, 1, false)
@@ -199,35 +212,35 @@ public final class CockpitControls implements InteractionProvider {
         boolean told = strm.touchnmotion.net.Inputs.told(player);
         BlockPos wheel = player == net.minecraft.client.Minecraft.getInstance().player ? ownWheel(player)
                 : told ? strm.touchnmotion.net.Inputs.details(player).cockpitWheel()
-                : hit != null && WHEEL.matches(player.level().getBlockState(hit.getBlockPos())) ? hit.getBlockPos() : state.wheel;
+                : hit != null && wheelTarget.matches(player.level().getBlockState(hit.getBlockPos())) ? hit.getBlockPos() : state.wheel;
         if (told && wheel == null) state.wheel = null;
         trackWheel(player, state, wheel);
         return hit;
     }
 
-    private static void trackWheel(AbstractClientPlayer player, State state, BlockPos wheel) {
-        if (wheel != null && WHEEL.matches(player.level().getBlockState(wheel)) && !wheel.equals(state.wheel)) {
+    private void trackWheel(AbstractClientPlayer player, State state, BlockPos wheel) {
+        if (wheel != null && wheelTarget.matches(player.level().getBlockState(wheel)) && !wheel.equals(state.wheel)) {
             state.wheel = wheel.immutable();
             Arrays.fill(state.rim, null);
             state.motion.away = state.motion.moving = -1;
             state.motion.progress = 1;
             var wheelSpace = SubLevels.at(player.level(), state.wheel);
-            Vec3 forward = WHEEL.swayCentre(player.level(), state.wheel, player.level().getBlockState(state.wheel))
+            Vec3 forward = wheelTarget.swayCentre(player.level(), state.wheel, player.level().getBlockState(state.wheel))
                     .subtract(wheelSpace.toLocal(seatWorld(player)));
             state.right = new Vec3(-forward.z, 0, forward.x).normalize();
             state.controlHand.clear();
         }
     }
 
-    private static Vec3 wheelCentre(InteractionContext context, State state) {
+    private Vec3 wheelCentre(InteractionContext context, State state) {
         var player = context.player();
-        if (state.wheel == null || !WHEEL.matches(player.level().getBlockState(state.wheel))) {
+        if (state.wheel == null || !wheelTarget.matches(player.level().getBlockState(state.wheel))) {
             state.wheel = null;
             context.decide("none:wheel");
             return null;
         }
         var mount = player.level().getBlockState(state.wheel);
-        Vec3 centre = SubLevels.toWorld(player.level(), state.wheel, WHEEL.swayCentre(player.level(), state.wheel, mount));
+        Vec3 centre = SubLevels.toWorld(player.level(), state.wheel, wheelTarget.swayCentre(player.level(), state.wheel, mount));
         if (centre.distanceTo(seatWorld(player)) > 3.0) {
             state.wheel = null;
             context.decide("off:wheel-range");
@@ -236,18 +249,18 @@ public final class CockpitControls implements InteractionProvider {
         return centre;
     }
 
-    private static CockpitControl selectControl(InteractionContext context, State state, BlockHitResult hit, Vec3 centre) {
+    private CockpitControl selectControl(InteractionContext context, State state, BlockHitResult hit, Vec3 centre) {
         var player = context.player();
         BlockPos requested = null;
         CockpitControl control = null;
-        for (CockpitControl each : CONTROLS) {
+        for (CockpitControl each : controls) {
             requested = each.held(player);
             if (requested != null) { control = each; break; }
         }
         state.held = requested != null;
         if (requested == null && hit != null) {
             var aimed = player.level().getBlockState(hit.getBlockPos());
-            for (CockpitControl each : CONTROLS) {
+            for (CockpitControl each : controls) {
                 if (each.reachedWhenAimed() && each.matches(aimed)) { requested = hit.getBlockPos(); control = each; break; }
             }
         }
@@ -283,12 +296,12 @@ public final class CockpitControls implements InteractionProvider {
         }
     }
 
-    private static boolean prepareRim(InteractionContext context, State state, BlockHitResult hit, int request) {
+    private boolean prepareRim(InteractionContext context, State state, BlockHitResult hit, int request) {
         var player = context.player();
         var mount = player.level().getBlockState(state.wheel);
         boolean rightMain = Body.right(player, true);
-        state.rim[rightMain ? 0 : 1] = WHEEL.hover(player, state.wheel, mount, hit);
-        state.rim[rightMain ? 1 : 0] = WHEEL.supportHand(player, state.wheel, mount);
+        state.rim[rightMain ? 0 : 1] = wheelTarget.hover(player, state.wheel, mount, hit);
+        state.rim[rightMain ? 1 : 0] = wheelTarget.supportHand(player, state.wheel, mount);
         if (state.rim[0] == null || state.rim[1] == null) { context.decide("none:rim"); return false; }
         state.motion.advance(request, (float) context.dt());
         return true;
@@ -353,8 +366,8 @@ public final class CockpitControls implements InteractionProvider {
                     state.motion.progress, state.motion.mix(0), state.motion.mix(1),
                     InteractionRuntime.weight(player.getUUID(), Effector.RIGHT_ARM, id()),
                     InteractionRuntime.weight(player.getUUID(), Effector.LEFT_ARM, id()), state.held, state.request,
-                    state.rim[0] == null || state.wheel == null ? -1 : state.rim[0].point().distanceTo(WHEEL.swayCentre(player.level(), state.wheel, player.level().getBlockState(state.wheel))),
-                    state.rim[1] == null || state.wheel == null ? -1 : state.rim[1].point().distanceTo(WHEEL.swayCentre(player.level(), state.wheel, player.level().getBlockState(state.wheel))),
+                    state.rim[0] == null || state.wheel == null ? -1 : state.rim[0].point().distanceTo(wheelTarget.swayCentre(player.level(), state.wheel, player.level().getBlockState(state.wheel))),
+                    state.rim[1] == null || state.wheel == null ? -1 : state.rim[1].point().distanceTo(wheelTarget.swayCentre(player.level(), state.wheel, player.level().getBlockState(state.wheel))),
                     state.request >= 0 && state.control[state.request] instanceof TypewriterControl, state.keys.key, state.keys.effort, state.grips[0], state.grips[1]);
         }
     }

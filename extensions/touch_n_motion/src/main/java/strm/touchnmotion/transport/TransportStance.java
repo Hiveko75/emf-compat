@@ -9,7 +9,6 @@ import strm.touchnmotion.interaction.Smoothing;
 import strm.touchnmotion.torso.PelvisFollow;
 import strm.touchnmotion.torso.ClearanceOffset;
 import strm.emfcompat.core.ik.IKFrame;
-import traben.entity_model_features.models.animation.state.EMFState;
 import java.util.function.Function;
 import strm.touchnmotion.interaction.Body;
 import strm.touchnmotion.interaction.FrameClock;
@@ -31,7 +30,7 @@ public final class TransportStance {
         ModelPart[] legs = {parts.apply("right_leg"), parts.apply("left_leg")};
         if (space == null || legs[0] == null || legs[1] == null) return;
 
-        float counter = EMFState.getFrameCounter();
+        float counter = FrameClock.current();
         double dt = clock.tick(counter, System.nanoTime());
         if (dt >= 0) {
             update(player, space, deck, legs, force, load, owned, walking, rope, rightHand, helper, grip, dt);

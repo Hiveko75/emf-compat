@@ -19,7 +19,12 @@ public final class FrameClock {
      * frame has been counted already.
      */
     public double tick() {
-        return tick(EMFState.getFrameCounter(), System.nanoTime());
+        return tick(current(), System.nanoTime());
+    }
+
+    /** The render frame shared by the model and all its copies. */
+    public static float current() {
+        return EMFState.getFrameCounter();
     }
 
     public double tick(float counter, long now) {

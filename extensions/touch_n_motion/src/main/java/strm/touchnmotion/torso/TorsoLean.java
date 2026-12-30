@@ -228,7 +228,7 @@ public final class TorsoLean {
         body.z += carriedWaist.z - waist.z;
         Vector3f requestedOffset = new Vector3f(body.x, body.y, body.z).sub(basePivot);
         Vector3f correction = state.clearanceOffset.sample(
-                traben.entity_model_features.models.animation.state.EMFState.getFrameCounter(),
+                strm.touchnmotion.interaction.FrameClock.current(),
                 System.nanoTime(), requestedOffset).sub(requestedOffset);
         body.x += correction.x;
         body.y += correction.y;
@@ -238,7 +238,7 @@ public final class TorsoLean {
         // and the whole-model ground/stair translation.
         Vector3f pivot = new Vector3f(body.x, body.y, body.z);
         Vector3f contactRelease = state.contactBody.sample(
-                traben.entity_model_features.models.animation.state.EMFState.getFrameCounter(),
+                strm.touchnmotion.interaction.FrameClock.current(),
                 System.nanoTime(), pivot).sub(pivot).mul(clearance);
         body.x += contactRelease.x;
         body.y += contactRelease.y;
