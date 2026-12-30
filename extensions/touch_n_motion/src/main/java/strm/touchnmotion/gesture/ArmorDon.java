@@ -120,7 +120,7 @@ public final class ArmorDon extends Gesture {
         }
     }
 
-    private static volatile boolean curiosMissing;
+    private static volatile boolean curiosMissing = false;
     private static final ModBinding<CuriosAccess> ACCESS = new ModBinding<>(() -> new CuriosAccess(LivingEntity.class));
 
     /** Reads what Curios has this player wearing, slot id by slot id, and queues what is new. */

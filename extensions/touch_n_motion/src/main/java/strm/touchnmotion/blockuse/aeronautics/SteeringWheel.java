@@ -31,7 +31,7 @@ public final class SteeringWheel implements BlockTarget {
     private static final WheelAngle ANGLE = new WheelAngle("getRenderAngle"); // Already radians.
     private static final EntityStates<GripState> GRIPS = new EntityStates<>(GripState::new);
     private static final ModBinding<SimControls.Wheel> WHEEL = new ModBinding<>(() -> new SimControls.Wheel(BlockPos.class));
-    private static volatile boolean holdFailed;
+    private static volatile boolean holdFailed = false;
     private static final class GripState extends RimGrip {
         HumanoidArm main;
         final DebugLog.Pace tracePace = new DebugLog.Pace();

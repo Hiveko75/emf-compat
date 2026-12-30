@@ -37,7 +37,7 @@ public final class CockpitControls implements InteractionProvider {
     public static final CockpitControls INSTANCE = new CockpitControls();
 
     private final BlockTarget wheelTarget;
-    private final List<CockpitControl> controls;
+    private final List<CockpitControl> seatControls;
 
     public CockpitControls() {
         this(WHEEL, CONTROLS);
@@ -45,7 +45,7 @@ public final class CockpitControls implements InteractionProvider {
 
     CockpitControls(BlockTarget wheelTarget, List<CockpitControl> controls) {
         this.wheelTarget = wheelTarget;
-        this.controls = List.copyOf(controls);
+        this.seatControls = List.copyOf(controls);
     }
 
     private static final Vector3f[] SHOULDERS = {new Vector3f(-5, 2, 0), new Vector3f(5, 2, 0)};
@@ -253,14 +253,14 @@ public final class CockpitControls implements InteractionProvider {
         var player = context.player();
         BlockPos requested = null;
         CockpitControl control = null;
-        for (CockpitControl each : controls) {
+        for (CockpitControl each : seatControls) {
             requested = each.held(player);
             if (requested != null) { control = each; break; }
         }
         state.held = requested != null;
         if (requested == null && hit != null) {
             var aimed = player.level().getBlockState(hit.getBlockPos());
-            for (CockpitControl each : controls) {
+            for (CockpitControl each : seatControls) {
                 if (each.reachedWhenAimed() && each.matches(aimed)) { requested = hit.getBlockPos(); control = each; break; }
             }
         }

@@ -45,7 +45,14 @@ public final class CraftingTable implements BlockTarget {
 
         @Override
         public int hashCode() {
-            return Arrays.hashCode(counts);
+            int hash = 31 * System.identityHashCode(block) + Arrays.hashCode(items);
+            return 31 * hash + Arrays.hashCode(counts);
+        }
+
+        @Override
+        public String toString() {
+            return "Seen[block=" + block + ", items=" + Arrays.toString(items)
+                    + ", counts=" + Arrays.toString(counts) + "]";
         }
     }
 

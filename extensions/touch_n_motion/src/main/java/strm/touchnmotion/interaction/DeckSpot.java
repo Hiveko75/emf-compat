@@ -15,7 +15,7 @@ public final class DeckSpot {
     private static final Vec3 UP = new Vec3(0, 1, 0);
 
     private SubLevels.Space space;
-    private Vec3 local, facing, up;
+    private Vec3 local, facing, deckUp;
     private long at;
 
     /**
@@ -27,12 +27,12 @@ public final class DeckSpot {
         Vec3 f = space.directionToLocal(Vec3.directionFromRotation(0, player.yBodyRot));
         Vec3 u = space.directionToLocal(UP);
         boolean same = local != null && space.same(this.space) && now - at < nanos
-                && l.distanceToSqr(local) < MOVE_SQR && f.dot(facing) > FACING_COS && u.dot(up) > TILT_COS;
+                && l.distanceToSqr(local) < MOVE_SQR && f.dot(facing) > FACING_COS && u.dot(deckUp) > TILT_COS;
         if (!same) {
             this.space = space;
             local = l;
             facing = f;
-            up = u;
+            deckUp = u;
             at = now;
         }
         return same;

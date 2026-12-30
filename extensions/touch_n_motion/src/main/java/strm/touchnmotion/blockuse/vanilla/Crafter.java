@@ -39,7 +39,14 @@ public final class Crafter implements BlockTarget {
 
         @Override
         public int hashCode() {
-            return Arrays.hashCode(counts);
+            int hash = 31 * System.identityHashCode(block) + Arrays.hashCode(counts);
+            return 31 * hash + Arrays.hashCode(off);
+        }
+
+        @Override
+        public String toString() {
+            return "Seen[block=" + block + ", counts=" + Arrays.toString(counts)
+                    + ", off=" + Arrays.toString(off) + "]";
         }
     }
 

@@ -72,7 +72,7 @@ public final class WingCapture {
         return COLLECTOR;
     }
 
-    private static boolean prepared;
+    private static boolean prepared = false;
 
     /** Resolve the measuring classes during the disposable world-entry query.
      * Do not change the pose, submit geometry or remember a synthetic wing. */

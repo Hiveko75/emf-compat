@@ -6,7 +6,6 @@ import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
@@ -52,7 +51,6 @@ public final class ValuePanel implements BlockTarget {
     private static final String SETTINGS = "com.simibubi.create.foundation.blockEntity.behaviour.ValueSettingsBehaviour";
     private static final String SIDED_FILTER = "com.simibubi.create.foundation.blockEntity.behaviour.filtering.SidedFilteringBehaviour";
     private static final String LINK = "com.simibubi.create.content.redstone.link.LinkBehaviour";
-    private static final ResourceLocation WRENCH = ResourceLocation.tryBuild("create", "wrench");
 
     /** Which of our kinds a class is, found once. */
     private static final Map<Class<?>, Boolean> SMART_ENTITIES = new HashMap<>();
@@ -136,7 +134,9 @@ public final class ValuePanel implements BlockTarget {
             hit = own;
         }
         for (Object behaviour : behaviours) {
-            switch (KINDS.computeIfAbsent(behaviour.getClass(), ValuePanel::kind)) {
+            if (behaviour == null) continue;
+            Class<?> type = behaviour.getClass();
+            switch (KINDS.computeIfAbsent(type, ValuePanel::kind)) {
                 case SETTINGS -> settings(out, player, level, pos, block, hit, behaviour);
                 case LINK -> {
                     link(out, level, pos, block, hit, behaviour, true);
@@ -188,7 +188,12 @@ public final class ValuePanel implements BlockTarget {
     /** A box only shown with a wrench is only used with one. */
     private static boolean wrenchOk(AbstractClientPlayer player, Object behaviour) {
         if (!Boolean.TRUE.equals(call(behaviour, "onlyVisibleWithWrench"))) return true;
-        return BuiltInRegistries.ITEM.getKey(player.getMainHandItem().getItem()).equals(WRENCH);
+        var id = BuiltInRegistries.ITEM.getKey(player.getMainHandItem().getItem());
+        return id != null && isWrench(id.getNamespace(), id.getPath());
+    }
+
+    static boolean isWrench(String namespace, String path) {
+        return "create".equals(namespace) && "wrench".equals(path);
     }
 
     /** A box that is on whichever side is looked at ({@code ValueBoxTransform.Sided}) is put on that side, if it has one there. */

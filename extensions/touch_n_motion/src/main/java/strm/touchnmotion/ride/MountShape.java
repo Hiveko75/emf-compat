@@ -1,6 +1,8 @@
 package strm.touchnmotion.ride;
 
-import strm.emfcompat.core.ik.Skeleton;
+import java.util.Arrays;
+import java.util.Objects;
+
 /**
  * What a mount's body is like where a rider sits on it, in its own model's pixels (the renderer's
  * scale is {@code scale}): how wide the barrel under the saddle is, and - when its legs could be
@@ -14,6 +16,30 @@ import strm.emfcompat.core.ik.Skeleton;
  * @param source    what measured it, for the log
  */
 public record MountShape(float halfWidth, float[][] hooves, float ground, float scale, String source) {
+
+    @Override
+    public boolean equals(Object other) {
+        return this == other || other instanceof MountShape shape
+                && Float.compare(halfWidth, shape.halfWidth) == 0
+                && Float.compare(ground, shape.ground) == 0
+                && Float.compare(scale, shape.scale) == 0
+                && Objects.equals(source, shape.source)
+                && Arrays.deepEquals(hooves, shape.hooves);
+    }
+
+    @Override
+    public int hashCode() {
+        int hash = 31 * Float.hashCode(halfWidth) + Arrays.deepHashCode(hooves);
+        hash = 31 * hash + Float.hashCode(ground);
+        hash = 31 * hash + Float.hashCode(scale);
+        return 31 * hash + Objects.hashCode(source);
+    }
+
+    @Override
+    public String toString() {
+        return "MountShape[halfWidth=" + halfWidth + ", hooves=" + Arrays.deepToString(hooves)
+                + ", ground=" + ground + ", scale=" + scale + ", source=" + source + "]";
+    }
 
     /** The vanilla horse, as the game draws it: the numbers the ride was tuned on. */
     public static final MountShape VANILLA_HORSE = new MountShape(5f,

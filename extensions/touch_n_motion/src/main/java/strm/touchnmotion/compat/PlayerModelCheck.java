@@ -32,7 +32,7 @@ public final class PlayerModelCheck {
     private static String said;
     private static final ModBinding<PlayerApis.Models> MODELS =
             new ModBinding<>(() -> new PlayerApis.Models(Class.forName("traben.entity_model_features.EMF")));
-    private static volatile boolean settingsUnreadable;
+    private static volatile boolean settingsUnreadable = false;
 
     private PlayerModelCheck() {
     }
