@@ -86,6 +86,33 @@ class WingPairsTest {
     }
 
     @Test
+    void trackingKeepsSeparateChoicesAcrossPlayersAndDiscardsLowerTipsWhenDisabled() {
+        var tracking = new WingTracking();
+        tracking.prepare();
+        var sample = tracking.sample;
+        var body = new Part(new Part(left(.1f, 1.6f, -.4f), right(.1f, 1.6f, -.4f),
+                left(.5f, 1.2f, 1.1f), right(.5f, 1.2f, 1.1f)));
+        Object first = new Object();
+        Object second = new Object();
+        for (int i = 0; i < WingPairs.SURE; i++) {
+            sample.begin(first);
+            body.draw(sample.corners, sample.parts, 0);
+            assertTrue(sample.end(first));
+            tracking.locate(first, model, BOX, true, true, 10, 20, 30);
+        }
+        assertNotNull(sample.lowerLeft());
+        assertNotNull(sample.lowerRight());
+        var left = sample.left();
+        tracking.locate(second, model, BOX, true, false, 0, 0, 0);
+        assertNull(sample.lowerLeft());
+        assertNull(sample.lowerRight());
+        assertNotNull(sample.right());
+        tracking.locate(first, model, BOX, true, true, 10, 20, 30);
+        assertEquals(left, sample.left());
+        assertNotNull(sample.lowerLeft());
+    }
+
+    @Test
     void doubleWingsHaveFourTipsWhateverTheOrderOfTheBones() {
         fourTips(draw(new Part(new Part(right(.5f, 1.2f, 1.1f), left(.1f, 1.6f, -.4f), left(.5f, 1.2f, 1.1f), right(.1f, 1.6f, -.4f))),
                 0, true, 1), -.4f, 1.1f);

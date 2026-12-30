@@ -12,23 +12,39 @@ import java.util.WeakHashMap;
 
 /** Match Contrails' first non-shadow draw per player and frame. No player is retained by its sample. */
 public final class LegacyTrails {
-    private static final Map<Player, Tips> SAMPLES = new WeakHashMap<>();
+    private static final Frames<Player> SAMPLES = new Frames<>();
 
     private LegacyTrails() {}
 
     static boolean needsSample(Player player) {
-        Tips tips = SAMPLES.get(player);
-        return (tips == null || tips.frame != FrameCounterUtil.frameId) && !ShaderChecksUtil.isShadowPass();
+        return SAMPLES.needsSample(player, FrameCounterUtil.frameId) && !ShaderChecksUtil.isShadowPass();
     }
 
     static void remember(Player player, WingMeasurement sample) {
-        SAMPLES.computeIfAbsent(player, ignored -> new Tips()).set(FrameCounterUtil.frameId, sample);
+        SAMPLES.remember(player, FrameCounterUtil.frameId, sample);
     }
 
     public static List<Emitter> replace(Player player, List<Emitter> found, Map<Integer, List<Emitter>> snap) {
-        Tips tips = SAMPLES.get(player);
-        if (tips == null || found == null || found.isEmpty()) return found;
-        return tips.replace(FrameCounterUtil.frameId, player.getId(), found, snap);
+        return SAMPLES.replace(player, FrameCounterUtil.frameId, player.getId(), found, snap);
+    }
+
+    static final class Frames<K> {
+        private final Map<K, Tips> samples = new WeakHashMap<>();
+
+        boolean needsSample(K player, int current) {
+            Tips tips = samples.get(player);
+            return tips == null || tips.frame != current;
+        }
+
+        void remember(K player, int current, WingMeasurement sample) {
+            samples.computeIfAbsent(player, ignored -> new Tips()).set(current, sample);
+        }
+
+        List<Emitter> replace(K player, int current, int id, List<Emitter> found, Map<Integer, List<Emitter>> snap) {
+            Tips tips = samples.get(player);
+            if (tips == null || found == null || found.isEmpty()) return found;
+            return tips.replace(current, id, found, snap);
+        }
     }
 
     static final class Tips {

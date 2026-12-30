@@ -1,0 +1,68 @@
+name: Test Essential backports
+
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Reviewed main commit (full SHA)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.repository == 'Hiveko75/emf-compat' && github.ref == 'refs/heads/main' && inputs.revision == github.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+      - name: Prepare the four matching Core dependencies
+        run: |
+          echo 'org.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_25_X64' >> ~/.gradle/gradle.properties
+          ./gradlew --configure-on-demand --stacktrace \
+            :core-fabric-26.2:jar :core-fabric-26.1.2:jar \
+            :core-fabric-1.21.11:remapJar :core-fabric-1.21.1:remapJar
+      - name: Build and test only the four Fabric Essential targets
+        run: |
+          ./gradlew --configure-on-demand --stacktrace \
+            :essential-fabric-26.2:build :essential-fabric-26.1.2:build \
+            :essential-fabric-1.21.11:build :essential-fabric-1.21.1:build
+      - name: Verify the production jars and both mixin configurations
+        shell: python
+        run: |
+          import json
+          import shutil
+          import zipfile
+          from pathlib import Path
+
+          out = Path("out")
+          out.mkdir()
+          for target in ("26.2", "26.1.2", "1.21.11", "1.21.1"):
+              jar, = (Path("upload/Essential/fabric") / target).glob(f"emf_compat_essential_fabric_{target}_*.jar")
+              with zipfile.ZipFile(jar) as archive:
+                  meta = json.loads(archive.read("fabric.mod.json"))
+                  if meta["id"] != "emf_compat_essential" or meta["depends"]["minecraft"] != target:
+                      raise ValueError(f"Wrong mod or target in {jar}")
+                  archive.getinfo("icon.png")
+                  for kind in ("client", "essential"):
+                      config = json.loads(archive.read(f"essential_emf_compat.{kind}.mixins.json"))
+                      for name in config["client"]:
+                          archive.getinfo((config["package"] + "." + name).replace(".", "/") + ".class")
+              shutil.copy2(jar, out)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Essential-Fabric-test-${{ github.sha }}
+          path: out/*.jar
+          if-no-files-found: error
+          retention-days: 14

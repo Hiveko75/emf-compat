@@ -13,6 +13,17 @@ class WingMeasurementTest {
     private final Object bone = new Object();
 
     @Test
+    void discardedArmorAndGlintAcceptEveryVertexChannelWithoutRecording() {
+        var discard = new EmptyVertices();
+        assertSame(discard, discard.addVertex(1, 2, 3).setColor(1, 2, 3, 4)
+                .setUv(1, 2).setUv1(3, 4).setUv2(5, 6).setNormal(1, 0, 0));
+        assertSame(discard, discard.setColor(0xff00ff00));
+        assertSame(discard, discard.setUv3(2, 3));
+        assertSame(discard, discard.setLineWidth(1));
+        assertEquals(0, sample.corners.count);
+    }
+
+    @Test
     void cameraRelativeVerticesAreCenteredBeforeTrackingAndReturnedToWorldSpace() {
         sample.begin(model);
         sample.corners.addVertex(121, -5, 90);

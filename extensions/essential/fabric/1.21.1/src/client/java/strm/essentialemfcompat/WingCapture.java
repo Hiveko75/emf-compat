@@ -1,5 +1,6 @@
 package strm.essentialemfcompat;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexMultiConsumer;
@@ -16,7 +17,6 @@ public final class WingCapture {
     private static final boolean CONTRAILS = FabricLoader.getInstance().isModLoaded("elytratrails");
     private static final WingTracking TRACKING = new WingTracking();
     private static final WingMeasurement SAMPLE = TRACKING.sample;
-    private static final Matrix4f BOX = new Matrix4f();
     private static final Matrix4f CENTERED = new Matrix4f();
     private static final VertexConsumer RECORDER = new EmptyVertices() {
         @Override
@@ -37,9 +37,7 @@ public final class WingCapture {
             return alternate ? first : second;
         }
     };
-    private static AbstractClientPlayer player;
-    private static Object wings;
-    private static Object geometry;
+    private static final QueuedWings QUEUE = new QueuedWings();
 
     private WingCapture() {}
 
@@ -48,11 +46,10 @@ public final class WingCapture {
     }
 
     public static boolean begin(AbstractClientPlayer drawn, PoseStack stack) {
-        if (!CONTRAILS || player != null || !drawn.isFallFlying() || drawn.getFallFlyingTicks() < 10
+        if (!CONTRAILS || !RenderSystem.isOnRenderThread() || QUEUE.active() || !drawn.isFallFlying() || drawn.getFallFlyingTicks() < 10
                 || !EssentialEMFCompatClient.trailsFromWings() || !EssentialWings.shownOn(drawn)
                 || !LegacyTrails.needsSample(drawn)) return false;
-        BOX.set(stack.last().pose());
-        player = drawn;
+        QUEUE.start(stack.last().pose());
         return true;
     }
 
@@ -61,21 +58,17 @@ public final class WingCapture {
     }
 
     public static void finish() {
-        player = null;
-        wings = null;
-        geometry = null;
-        SAMPLE.clear();
+        QUEUE.clear();
     }
 
     public static void modelBegins(Object instance) {
-        if (player != null && EssentialWings.isWings(instance)) {
-            wings = instance;
-            geometry = EssentialWings.modelOf(instance);
+        if (QUEUE.active() && EssentialWings.isWings(instance)) {
+            QUEUE.select(instance, EssentialWings.modelOf(instance));
         }
     }
 
     public static void geometryBegins(Object model) {
-        if (wings != null && geometry == model) SAMPLE.begin(wings);
+        QUEUE.begin(model);
     }
 
     public static void boneBegins(Object bone) {
@@ -87,15 +80,68 @@ public final class WingCapture {
     }
 
     public static void geometryEnds() {
-        if (!SAMPLE.end(wings)) return;
-        // WingTips rejects distant hidden geometry. Center the corners before that
-        // check so players more than 32 blocks from the camera still have trails.
-        CENTERED.set(BOX).setTranslation(0, 0, 0);
-        SAMPLE.center(BOX.m30(), BOX.m31(), BOX.m32());
+        if (!QUEUE.end()) return;
         Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
-        TRACKING.locate(wings, CENTERED, true, camera.x + BOX.m30(), camera.y + BOX.m31(), camera.z + BOX.m32());
-        LegacyTrails.remember(player, SAMPLE);
-        wings = null;
-        geometry = null;
+        QUEUE.locate(camera, EssentialEMFCompatClient.fourTrails());
+    }
+
+    /** Only publish after the whole layer succeeds. The player stays on the caller's stack. */
+    public static void publish(AbstractClientPlayer player) {
+        if (QUEUE.complete()) LegacyTrails.remember(player, SAMPLE);
+    }
+
+    /** Keep the exact model selected when the command was queued, including its variant. */
+    static final class QueuedWings {
+        private final Matrix4f box = new Matrix4f();
+        private boolean drawing;
+        private boolean measured;
+        private Object wings;
+        private Object geometry;
+
+        void start(Matrix4f transform) {
+            box.set(transform);
+            drawing = true;
+        }
+
+        boolean active() {
+            return drawing && !measured;
+        }
+
+        boolean complete() {
+            return drawing && measured;
+        }
+
+        void clear() {
+            drawing = false;
+            measured = false;
+            wings = null;
+            geometry = null;
+            SAMPLE.clear();
+        }
+
+        void select(Object instance, Object model) {
+            wings = instance;
+            geometry = model;
+        }
+
+        void begin(Object model) {
+            if (active() && wings != null && geometry == model) SAMPLE.begin(wings);
+        }
+
+        boolean end() {
+            return SAMPLE.end(wings);
+        }
+
+        WingMeasurement locate(Vec3 camera, boolean four) {
+            // Center first so the hidden-part distance check works far from the camera.
+            CENTERED.set(box).setTranslation(0, 0, 0);
+            SAMPLE.center(box.m30(), box.m31(), box.m32());
+            TRACKING.locate(wings, geometry, CENTERED, true, four,
+                    camera.x + box.m30(), camera.y + box.m31(), camera.z + box.m32());
+            wings = null;
+            geometry = null;
+            measured = true;
+            return SAMPLE;
+        }
     }
 }

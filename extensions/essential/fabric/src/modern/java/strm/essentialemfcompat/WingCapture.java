@@ -27,19 +27,23 @@ public final class WingCapture {
     private static AvatarRenderState state;
 
     /** Takes the custom geometry of the wings and nothing else; the other cosmetics are not needed for the search. */
-    private static final SubmitNodeCollector COLLECTOR = (SubmitNodeCollector) Proxy.newProxyInstance(
-            SubmitNodeCollector.class.getClassLoader(), new Class<?>[]{SubmitNodeCollector.class}, handler());
+    private static final SubmitNodeCollector COLLECTOR = measuringCollector(SAMPLE);
 
     private WingCapture() {}
 
-    private static InvocationHandler handler() {
+    static SubmitNodeCollector measuringCollector(WingMeasurement sample) {
+        return (SubmitNodeCollector) Proxy.newProxyInstance(SubmitNodeCollector.class.getClassLoader(),
+                new Class<?>[]{SubmitNodeCollector.class}, handler(sample));
+    }
+
+    private static InvocationHandler handler(WingMeasurement sample) {
         // On 1.21.11 the game methods have intermediary names at runtime. Identify
         // order(int) and custom geometry by their types without allocating parameter arrays.
         return (proxy, method, args) -> {
             if (method.getReturnType().isInstance(proxy)) return proxy;
             if (args != null && args.length == 3 && args[2] instanceof SubmitNodeCollector.CustomGeometryRenderer geometry
                     && args[0] instanceof PoseStack stack) {
-                if (SAMPLE.recording()) geometry.render(stack.last(), SAMPLE.corners);
+                if (sample.recording()) geometry.render(stack.last(), sample.corners);
                 return null;
             }
             return switch (method.getName()) {
@@ -53,7 +57,10 @@ public final class WingCapture {
 
     /** Keep vanilla wings available to the sampler even when measurement is disabled. */
     public static boolean startPlayer(boolean flying) {
-        boolean trails = EssentialEMFCompatClient.trailsFromWings();
+        return startPlayer(flying, EssentialEMFCompatClient.trailsFromWings());
+    }
+
+    static boolean startPlayer(boolean flying, boolean trails) {
         if (!flying && trails) prepare();
         enter();
         if (flying && trails) begin();

@@ -31,10 +31,15 @@ final class WingTracking {
     }
 
     void locate(Object modelInstance, Matrix4f playerBox, boolean unfolded, double x, double y, double z) {
-        Object model = EssentialWings.modelOf(modelInstance);
+        locate(modelInstance, EssentialWings.modelOf(modelInstance), playerBox, unfolded,
+                EssentialEMFCompatClient.fourTrails(), x, y, z);
+    }
+
+    void locate(Object modelInstance, Object model, Matrix4f playerBox, boolean unfolded,
+            boolean doubleWings, double x, double y, double z) {
         WingTips tips = tracker(modelInstance);
         tips.look(model, sample.corners.xyz, sample.corners.count, playerBox);
-        WingPairs.Tips four = EssentialEMFCompatClient.fourTrails()
+        WingPairs.Tips four = doubleWings
                 ? pairs.computeIfAbsent(modelInstance, instance -> new WingPairs())
                         .look(model, sample.parts, sample.corners.xyz, playerBox, unfolded)
                 : null;

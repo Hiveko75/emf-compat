@@ -24,6 +24,7 @@ public abstract class EssentialModelRendererMixin {
         try {
             original.call(stack, measuring ? WingCapture.record(buffers) : buffers, light,
                     player, stride, speed, partialTick, age, yaw, pitch);
+            if (measuring) WingCapture.publish(player);
         } finally {
             if (measuring) WingCapture.finish();
         }
