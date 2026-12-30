@@ -84,6 +84,7 @@ REQUIRED_SOURCES = {
         "TerrainBalance.java", "LeverStep.java", "NeaCompat.java", "CannonAim.java",
         "Gesture.java", "ShakeOff.java", "ButtonPress.java", "Fright.java", "LookAt.java", "Fishing.java",
         "AnimalCare.java", "Mining.java", "LeadHold.java", "BlockUse.java", "CockpitControls.java",
+        "TransportGrip.java", "TransportStance.java", "CrankStance.java", "TableSupport.java",
         "InteractionRuntime.java", "ContactRelease.java", "ContactPose.java", "ClientHands.java",
         "SignRead.java", "CameraMotion.java", "PoseRunner.java", "Candidate.java",
         "HandContacts.java", "ContactAim.java", "PlaneContact.java", "CanopyContact.java",
