@@ -84,6 +84,7 @@ REQUIRED_SOURCES = {
         "TerrainBalance.java", "LeverStep.java", "NeaCompat.java", "CannonAim.java",
         "Gesture.java", "ShakeOff.java", "ButtonPress.java", "Fright.java", "LookAt.java", "Fishing.java",
         "AnimalCare.java", "Mining.java", "LeadHold.java", "BlockUse.java", "CockpitControls.java",
+        "MountShape.java", "Crafter.java", "CraftingTable.java", "ValuePanel.java",
         "ItemRest.java", "DoorHold.java", "HeavyThrottle.java",
         "WallSqueeze.java", "WallStance.java", "TorsoLean.java", "Anchor.java", "FenceLean.java",
         "TransportGrip.java", "TransportStance.java", "CrankStance.java", "TableSupport.java",
