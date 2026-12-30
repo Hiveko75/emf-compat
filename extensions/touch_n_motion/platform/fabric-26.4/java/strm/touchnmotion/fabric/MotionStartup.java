@@ -18,7 +18,8 @@ public final class MotionStartup {
         LivingEntity tnm$lookup();
     }
 
-    private static boolean links;
+    // Render hooks may query this before Fabric has checked the pack policy.
+    private static boolean links = false;
 
     public static boolean linksEnabled() {
         return links;

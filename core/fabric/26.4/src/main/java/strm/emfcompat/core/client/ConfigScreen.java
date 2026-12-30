@@ -3,6 +3,7 @@ package strm.emfcompat.core.client;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ContainerObjectSelectionList;
@@ -59,8 +60,6 @@ public class ConfigScreen extends Screen {
 
     private OptionList list;
     private Button resetButton;
-    /** Set by a click inside the list; the rows are rebuilt before the next frame, not under it. */
-    private boolean rowsDirty;
 
     public ConfigScreen(Screen parent) {
         super(Component.literal("EMF Compat"));
@@ -133,7 +132,7 @@ public class ConfigScreen extends Screen {
 
             int listBottom = this.height - 36 - DESCRIPTION_LINES * (this.font.lineHeight + 1) - 4;
             double scroll = list != null ? list.scrollAmount() : 0;
-            list = new OptionList(this.minecraft, optW, Math.max(ROW_HEIGHT, listBottom - PANEL_TOP), PANEL_TOP);
+            list = new OptionList(this.minecraft, this.font, optW, Math.max(ROW_HEIGHT, listBottom - PANEL_TOP), PANEL_TOP);
             list.setX(optX);
             list.fill(selected);
             list.setScrollAmount(scroll);
@@ -185,8 +184,7 @@ public class ConfigScreen extends Screen {
         // 26.4: the mouse position comes from the graphics extractor, not from parameters.
         int mouseX = graphics.mouseX(), mouseY = graphics.mouseY();
         ConfigRegistry.Section selected = ConfigRegistry.get(selectedSectionId);
-        if (rowsDirty && list != null && selected != null) {
-            rowsDirty = false;
+        if (list != null && list.rowsDirty && selected != null) {
             double scroll = list.scrollAmount();
             list.fill(selected);
             list.setScrollAmount(scroll);
@@ -248,10 +246,15 @@ public class ConfigScreen extends Screen {
     }
 
     /** The scrolling list of one section's rows. */
-    private final class OptionList extends ContainerObjectSelectionList<RowEntry> {
+    private static final class OptionList extends ContainerObjectSelectionList<RowEntry> {
 
-        OptionList(Minecraft minecraft, int width, int height, int y) {
+        private final Font font;
+        // A click invalidates only this list. Rebuild before the next frame.
+        private boolean rowsDirty;
+
+        OptionList(Minecraft minecraft, Font font, int width, int height, int y) {
             super(minecraft, width, height, y, ROW_HEIGHT + ROW_GAP);
+            this.font = font;
         }
 
         void fill(ConfigRegistry.Section section) {
@@ -266,10 +269,11 @@ public class ConfigScreen extends Screen {
             }
             List<RowEntry> entries = new ArrayList<>();
             for (ConfigRows.Row row : ConfigRows.build(section, g -> isCollapsed(section, g))) {
-                entries.add(row.isHeader() ? new HeaderEntry(section, row.group)
-                        : new OptionEntry(section, row, valueWidth));
+                entries.add(row.isHeader() ? new HeaderEntry(font, section, row.group, () -> rowsDirty = true)
+                        : new OptionEntry(font, section, row, valueWidth));
             }
             replaceEntries(entries);
+            rowsDirty = false;
         }
 
         /** The option to describe under the list: the one under the cursor, else the focused one. */
@@ -296,18 +300,20 @@ public class ConfigScreen extends Screen {
     }
 
     /** A group's title; a click folds or opens the group. */
-    private final class HeaderEntry extends RowEntry {
+    private static final class HeaderEntry extends RowEntry {
+        private final Font font;
         private final ConfigRegistry.Section section;
         private final ConfigRegistry.Group group;
 
         private final Button toggle;
 
-        HeaderEntry(ConfigRegistry.Section section, ConfigRegistry.Group group) {
+        HeaderEntry(Font font, ConfigRegistry.Section section, ConfigRegistry.Group group, Runnable invalidate) {
+            this.font = font;
             this.section = section;
             this.group = group;
             toggle = Button.builder(Component.literal(group.title), button -> {
                 COLLAPSED.put(section.id + "/" + group.id, !isCollapsed(section, group));
-                rowsDirty = true;
+                invalidate.run();
             }).bounds(0, 0, 1, ROW_HEIGHT).build();
         }
 
@@ -338,12 +344,14 @@ public class ConfigScreen extends Screen {
     }
 
     /** An option: its label on the left, the on/off button on the right. */
-    private final class OptionEntry extends RowEntry {
+    private static final class OptionEntry extends RowEntry {
+        private final Font font;
         private final ConfigRegistry.Section section;
         private final ConfigRows.Row row;
         private final CycleButton<?> button;
 
-        OptionEntry(ConfigRegistry.Section section, ConfigRows.Row row, int valueWidth) {
+        OptionEntry(Font font, ConfigRegistry.Section section, ConfigRows.Row row, int valueWidth) {
+            this.font = font;
             this.section = section;
             this.row = row;
             ConfigRegistry.BooleanOption opt = row.option;
