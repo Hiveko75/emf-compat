@@ -811,9 +811,9 @@ public final class BlockUse implements InteractionProvider {
             TableSupport.apply(state.table, parts, net.minecraft.client.Minecraft.getInstance().level.getPlayerByUUID(uuid) instanceof AbstractClientPlayer p ? p : null,
                     state.shown && !state.tableUnloading, state.right, state.grip, state.supportGrip, tableWeight);
         }
-        applyBellows(uuid, Function<String, parts, state);
-        applyLowReach(uuid, Function<String, parts, state);
-        applyOverheadReach(uuid, Function<String, parts, state);
+        applyBellows(uuid, parts, state);
+        applyLowReach(uuid, parts, state);
+        applyOverheadReach(uuid, parts, state);
     }
 
     private static void applyBellows(UUID uuid, Function<String, ModelPart> parts, State state) {

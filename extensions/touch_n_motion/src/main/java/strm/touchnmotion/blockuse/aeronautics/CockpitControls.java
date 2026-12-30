@@ -419,7 +419,7 @@ public final class CockpitControls implements InteractionProvider {
         Vector3f sourceRotation = sourceBody == null ? new Vector3f() : new Vector3f(sourceBody.xRot, sourceBody.yRot, sourceBody.zRot);
         if (state.frame != null && state.craft != null) {
             Vec3 hip = seatHip(state, waist);
-            alignWaist(state, Function<String, parts, waist, hip, seatDelta, weight);
+            alignWaist(state, parts, waist, hip, seatDelta, weight);
             // FA+Player has rigid legs: lowering the whole thigh to plant a foot drives it through the chair.
             // Keep a seated thigh above the cushion until an articulated lower leg can reach a footrest.
             if (!Double.isNaN(state.seatTop)) for (ModelPart leg : new ModelPart[]{r, l}) {
@@ -427,13 +427,13 @@ public final class CockpitControls implements InteractionProvider {
                 leg.zRot *= 1 - weight;
             }
         }
-        leanBody(state, Function<String, parts, waist, weight);
-        fitControls(state, Function<String, parts, waist);
+        leanBody(state, parts, waist, weight);
+        fitControls(state, parts, waist);
         SeatedBody.turnUpperBody(parts, state.contact, waist);
         // The hat is left as the pack has it here, as it always was at a craft's wheel.
         if (InteractionRuntime.aim(uuid, Effector.HEAD) == null)
             SeatedBody.turnHead(parts.apply("head"), null, state.headYaw, state.headPitch, weight);
-        reachGrips(state, Function<String, parts, weight);
+        reachGrips(state, parts, weight);
         tracePose(state, r, l, waist, sourceRotation, sourceWaist, seatDelta);
     }
 

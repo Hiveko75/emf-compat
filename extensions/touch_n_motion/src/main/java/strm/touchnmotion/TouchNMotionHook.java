@@ -74,7 +74,7 @@ public final class TouchNMotionHook extends EMFAnimationApi.EMFAnimationHook {
                 HorseFootGrounding.apply(uuid, parts::get);
                 return;
             }
-            applyPlayer(context, uuid, Map<String, parts);
+            applyPlayer(context, uuid, parts);
         } catch (Throwable t) {
             // A throw out of an animation hook makes EMF disable the model's animations for good.
             // Report once: silently swallowing this made visual tests exercise only the fallback.
@@ -265,7 +265,7 @@ public final class TouchNMotionHook extends EMFAnimationApi.EMFAnimationHook {
     }
 
     private static void applyAll(UUID uuid, Function<String, ModelPart> parts, boolean player, boolean mainModel) {
-        parts = withoutNestedHat(Function<String, parts);
+        parts = withoutNestedHat(parts);
         var client = clientPlayer(player);
         if (client != null && strm.touchnmotion.compat.WholeBody.taken(client)) return;
         if (client != null && strm.touchnmotion.compat.WholeBody.seated(client)) {
