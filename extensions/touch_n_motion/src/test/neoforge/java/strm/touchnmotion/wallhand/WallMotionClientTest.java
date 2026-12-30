@@ -132,6 +132,7 @@ class WallMotionClientTest extends ClientFixture {
         when(context.player()).thenReturn(player);
         when(context.dt()).thenReturn(.1);
         when(context.now()).thenReturn(1_000_000_000L, 1_200_000_000L, 2_000_000_000L, 3_000_000_000L);
+        when(player.getViewVector(anyFloat())).thenReturn(new Vec3(0, 0, 1));
         platform.when(() -> Platform.nearest(anyDouble(), anyDouble())).thenReturn(Direction.SOUTH);
         var offers = new ArrayList<Candidate>();
         var fence = FenceLean.INSTANCE;

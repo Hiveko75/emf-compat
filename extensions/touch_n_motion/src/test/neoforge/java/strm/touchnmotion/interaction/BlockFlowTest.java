@@ -120,6 +120,7 @@ class BlockFlowTest extends ClientFixture {
 
     @Test
     void tableSupportReleasesBrieflyBeforeForgettingTheTarget() {
+        platform.when(() -> Platform.stacks(isNull())).thenReturn(new ItemStack[0]);
         var table = mock(dev.simulated_team.simulated.content.blocks.nav_table.NavTableBlock.class);
         var definition = Blocks.STONE.getStateDefinition();
         when(table.getStateDefinition()).thenReturn(definition);

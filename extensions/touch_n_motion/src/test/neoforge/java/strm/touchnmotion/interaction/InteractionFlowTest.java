@@ -70,6 +70,57 @@ class InteractionFlowTest extends ClientFixture {
     }
 
     @Test
+    void suspendedAndPausedFramesNeverCarryAnAimToTheNextModel() {
+        var id = player.getUUID();
+        try (var core = mockStatic(strm.emfcompat.core.EMFCompatCore.class);
+             var poses = mockStatic(strm.emfcompat.core.PoseManager.class);
+             var claims = mockStatic(strm.touchnmotion.compat.BodyClaims.class)) {
+            core.when(strm.emfcompat.core.EMFCompatCore::isCompatEnabled).thenReturn(true);
+            when(client.isPaused()).thenReturn(true);
+            InteractionRuntime.modelPose(player, frame);
+            assertSame(frame, InteractionRuntime.frame(id));
+            InteractionRuntime.suspend(id);
+            assertNull(InteractionRuntime.frame(id));
+            when(client.isPaused()).thenReturn(false);
+            platform.when(() -> Platform.swinging(player)).thenReturn(true);
+            InteractionRuntime.modelPose(player, frame);
+            assertSame(frame, InteractionRuntime.frame(id));
+            assertEquals(0f, InteractionRuntime.weight(id, Effector.RIGHT_ARM));
+            assertNull(InteractionRuntime.aim(id, Effector.LEFT_ARM));
+            InteractionRuntime.suspend(id);
+            platform.when(() -> Platform.swinging(player)).thenReturn(false);
+            core.when(strm.emfcompat.core.EMFCompatCore::isCompatEnabled).thenReturn(false);
+            InteractionRuntime.modelPose(player, frame);
+            assertFalse(InteractionRuntime.quietsSwing(id));
+            InteractionRuntime.suspend(id);
+            assertNull(InteractionRuntime.frame(id));
+        }
+    }
+
+    @Test
+    void cropContactsRequireSustainedProximityAndReleaseAfterLeavingTheRow() {
+        var crops = strm.touchnmotion.plantreach.PlantReach.INSTANCE;
+        var data = new HashMap<String, Object>();
+        var field = IKFrame.capture(new Matrix4f().scaling(1, -1, 1), new Vec3(.5, 1.5, .5));
+        when(player.getBoundingBox()).thenReturn(new net.minecraft.world.phys.AABB(.2, 0, .2, .8, 1.8, .8));
+        when(player.getX()).thenReturn(.5);
+        when(player.getZ()).thenReturn(.5);
+        var wheat = Blocks.WHEAT.defaultBlockState().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.AGE_7, 7);
+        when(world.getBlockState(any(BlockPos.class))).thenAnswer(call ->
+                call.<BlockPos>getArgument(0).getY() == 0 ? wheat : Blocks.AIR.defaultBlockState());
+        for (int i = 0; i < 6; i++) {
+            if (i == 3) when(world.getBlockState(any(BlockPos.class))).thenReturn(Blocks.AIR.defaultBlockState());
+            var context = new InteractionContext(player, field, now + i * 300_000_000L, .05, data, decisions);
+            context.enter(crops.id());
+            offers.clear();
+            crops.collect(context, offers);
+            assertFalse(context.armsClaimed());
+            if (i == 0 || i == 5) assertEquals("--", decisions.get(crops.id()));
+            if (i == 2 || i == 3) assertFalse(offers.isEmpty());
+        }
+    }
+
+    @Test
     void sleepingSuppressesContactsWithoutClaimingEitherArm() {
         when(player.isSleeping()).thenReturn(true);
         assertEquals("off:pose", step(LeadHold.INSTANCE, 50, false));
