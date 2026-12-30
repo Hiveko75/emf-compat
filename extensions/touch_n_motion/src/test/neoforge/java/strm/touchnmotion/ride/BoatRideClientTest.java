@@ -32,6 +32,7 @@ class BoatRideClientTest extends ClientFixture {
              var seats = mockStatic(BoatSeats.class);
              var server = mockStatic(ServerSide.class);
              var cannon = mockStatic(CannonAim.class)) {
+            riders.when(() -> Riders.shoulder(anyFloat(), anyFloat(), anyFloat())).thenCallRealMethod();
             riders.when(() -> Riders.hold(eq(out), anyString(), any(Candidate.Timing.class),
                     any(IKFrame.class), any(Vec3.class), any(Vec3.class), anyFloat())).thenReturn(true);
             seats.when(() -> BoatSeats.riderAft(boat)).thenReturn(false);

@@ -15,6 +15,9 @@ import strm.touchnmotion.transport.aeronautics.AeronauticRopes;
 
 /** Short local rays. Collision surfaces, or continuous slender outline-only supports. */
 public final class SupportSearch {
+    private static final float[] ANGLES = {-70, -50, -30, -15, 0, 15, 30, 45, 60, 80, 110};
+    private static final float[] RISES = {-.55f, -.25f, .05f, .3f, .6f, .9f};
+
     public record Contact(SubLevels.Space space, BlockPos block, Vec3 point, Vec3 normal, boolean outline, AeronauticRopes.Grip rope) implements strm.touchnmotion.interaction.HandContacts.Target {
         public Contact(SubLevels.Space space, BlockPos block, Vec3 point, Vec3 normal, boolean outline) { this(space, block, point, normal, outline, null); }
         public Vec3 world() { return rope == null ? space.refresh().toWorld(point) : rope.world(); }
@@ -64,9 +67,6 @@ public final class SupportSearch {
                     right, search.hits, search.eligible, search.reachable, search.best != null);
         return search.best;
     }
-
-    private static final float[] ANGLES = {-70, -50, -30, -15, 0, 15, 30, 45, 60, 80, 110};
-    private static final float[] RISES = {-.55f, -.25f, .05f, .3f, .6f, .9f};
 
     private static final class Search {
         private final Vector3f shoulder;
