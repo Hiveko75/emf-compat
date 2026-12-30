@@ -46,7 +46,7 @@ public final class TransportStance {
         Stride.carry(parts, hip.sample(counter, System.nanoTime(), delta).sub(delta));
     }
 
-    private void update(AbstractClientPlayer player, IKFrame space, SupportSearch.Deck deck, ModelPart[] legs,
+    void update(AbstractClientPlayer player, IKFrame space, SupportSearch.Deck deck, ModelPart[] legs,
                         Vector3f force, float load, float owned, boolean walking, float rope, boolean rightHand,
                         boolean helper, net.minecraft.world.phys.Vec3 grip, double dt) {
         // The deck under the feet only changes when the player moves on it: until then a foot
