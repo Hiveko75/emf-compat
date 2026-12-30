@@ -70,9 +70,9 @@ REQUIRED_SOURCES = {
     "core/shared": {"BodyStates.java", "ConfigRegistry.java", "PoseSources.java", "CrouchCapture.java",
                     "PoseRestoration.java", "PoseInterpolator.java", "ConfigRows.java"},
     "extensions/essential/fabric": {"WingTips.java", "WingPairs.java", "CosmeticCatalog.java",
-                                    "WingMeasurement.java", "WingAccess.java", "MixinRegistration.java",
+                                    "WingMeasurement.java", "WingTracking.java", "EmptyVertices.java", "WingAccess.java", "MixinRegistration.java",
                                     "WingCapture.java", "WingEmitters.java", "EssentialWings.java"},
-    "extensions/essential/fabric/1.21.1": {"LegacyTrails.java"},
+    "extensions/essential/fabric/1.21.1": {"LegacyTrails.java", "WingCapture.java"},
     "extensions/touch_n_motion": {
         "HandInput.java", "ModAccess.java", "CanopySearch.java", "CannonMethods.java",
         "ModBinding.java", "SimControls.java", "ShadowPass.java", "PlayerApis.java",
