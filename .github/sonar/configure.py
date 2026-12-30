@@ -86,7 +86,7 @@ REQUIRED_SOURCES = {
         "InteractionRuntime.java", "ContactRelease.java", "ContactPose.java", "ClientHands.java",
         "SignRead.java", "CameraMotion.java", "PoseRunner.java", "Candidate.java",
         "HandContacts.java", "ContactAim.java", "PlaneContact.java", "CanopyContact.java",
-        "SupportSearch.java", "BraceMath.java", "RopePoseMath.java",
+        "SupportSearch.java", "BraceMath.java", "RopePoseMath.java", "ToolSwing.java", "ContactReach.java",
         "SableAccess.java", "RopeAccess.java", "SubLevels.java", "AeronauticRopes.java",
         "PoseInertia.java", "PhysicsAssembler.java", "ClientWorld.java", "WheelAnchor.java", "CitadelParts.java",
     },
