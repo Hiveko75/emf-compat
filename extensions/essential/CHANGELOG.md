@@ -1,8 +1,9 @@
 # EMF Compat: Essential — Changelog
 
-## Unreleased
+## 1.0.1
 
-Not tried in the game yet.
+- Added Fabric support for Minecraft 1.21.1, 1.21.11, 26.1.2 and 26.2 alongside 26.3 and 26.4.x.
+- Check both the Wings wardrobe category and the WINGS slot. Back cosmetics such as Warden Crawler keep the elytra and its normal contrail positions.
 
 - The elytra is not drawn on a player who wears an Essential wings cosmetic ("Wings replace the elytra").
 - Elytra Contrails starts its trails at the moving tips of the Essential wings ("Trails from the wing tips").

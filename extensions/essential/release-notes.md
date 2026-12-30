@@ -1,17 +1,24 @@
-EMF Compat: Essential 1.0.0 for Fabric, built by Hiveko for the Vanilla Finest modpacks. It is not on Modrinth.
+Essential cosmetics follow EMF player animations. This release adds four older Fabric targets and fixes elytra visibility with Back cosmetics.
 
-With this add-on, Essential's cosmetics (hats, wings, back items) follow a player model that EMF animates. Without it Essential places them on the vanilla pose.
+### Gliding
 
-Two files:
+- Only cosmetics in both the Wings category and the WINGS slot replace the elytra. Warden Crawler and other Back cosmetics keep the elytra and its normal trail positions.
+- With Elytra Contrails installed, trails can follow moving wing tips. Double wings can leave four trails.
+- Adjust these options in EMF Compat settings. Minecraft 1.21.1 uses the live player pose.
 
-- `emf_compat_essential_fabric_26.3_1.0.0.jar` for Minecraft 26.3
-- `essential-emf-compat-26.4-1.0.0+26.4.jar` for Minecraft 26.4 and 26.4.1
+### Installation
 
-Both need Essential, Entity Model Features, EMF Compat: Core 2.3.0 or newer and Fabric API.
+Extract **one** matching jar from the ZIP into your Fabric mods folder. Remove the previous Essential compatibility jar first.
 
-The code is the same as pull request 83 of the original repository (https://github.com/victorkozhokin/emf-compat/pull/83), built here for 26.3 and for the 26.4 port.
+| Minecraft | File |
+| --- | --- |
+| 1.21.1 | `emf_compat_essential_fabric_1.21.1_1.0.1.jar` |
+| 1.21.11 | `emf_compat_essential_fabric_1.21.11_1.0.1.jar` |
+| 26.1.2 | `emf_compat_essential_fabric_26.1.2_1.0.1.jar` |
+| 26.2 | `emf_compat_essential_fabric_26.2_1.0.1.jar` |
+| 26.3 | `emf_compat_essential_fabric_26.3_1.0.1.jar` |
+| 26.4 and 26.4.1 | `essential-emf-compat-26.4-1.0.1+26.4.jar` |
 
-- The switch "Cosmetics follow EMF" is in the EMF Compat settings, with two methods: Restore pose (at first) and Skip setup. A value set in an earlier test build is taken over.
-- The hooks were compared with the class files of Essential 1.5.3 for 26.3 and for 26.4. If a later Essential changes them, the log gets a warning at start and Essential behaves as without the add-on.
+Use matching versions of Essential, Fabric API, Entity Model Features, Entity Texture Features and EMF Compat Core 2.3.0 or newer. Elytra Contrails is optional.
 
-Emotes and the single cosmetics have not been tried one by one in the game. If something looks wrong with Skip setup, use Restore pose.
+Earlier Mac gameplay checks covered 26.3 and 26.4.1. The four older targets still need in-game testing.
