@@ -18,7 +18,7 @@ class WingAccessTest {
     record Visibility(Map<String, Set<?>> getHiddenParts) {}
     record Instance(Cosmetic getCosmetic, Locator getLocator, Object getModel) {}
     record Locator(boolean getWearableVisible) {}
-    record Cosmetic(String getId, Slot getSlot) {}
+    record Cosmetic(String getId, Slot getSlot, Map<String, Integer> getCategories) {}
     record Slot(String getId) {}
 
     private static Class<?> lookup(String name) throws ClassNotFoundException {
@@ -36,11 +36,35 @@ class WingAccessTest {
     }
 
     private static Instance item(String slot, boolean visible) {
-        return new Instance(new Cosmetic("cosmetic", new Slot(slot)), new Locator(visible), new Object());
+        return new Instance(new Cosmetic("cosmetic", new Slot(slot), Map.of("WINGS", 0)), new Locator(visible), new Object());
     }
 
     private static State state(Instance item, Map<String, Set<?>> hidden) {
         return new State(new Cosmetics(new Manager(Map.of("slot", item), new Visibility(hidden))));
+    }
+
+    @Test
+    void bothRenderPathsRequireTheWingSlotAndCategoryOnTheSameCosmetic() {
+        var access = new WingAccess(WingAccessTest::lookup, error -> fail(error));
+        var backInWingSlot = new Cosmetic("a", new Slot("WINGS"), Map.of("BACK", 1));
+        var wingsInBackSlot = new Cosmetic("b", new Slot("BACK"), Map.of("WINGS", 1));
+        var visible = new Locator(true);
+        var first = new Instance(backInWingSlot, visible, new Object());
+        var second = new Instance(wingsInBackSlot, visible, new Object());
+        var manager = new Manager(Map.of("a", first, "b", second), new Visibility(Map.of()));
+        assertFalse(access.shownOn(new State(new Cosmetics(manager))));
+        assertFalse(access.isWings(first));
+        assertFalse(access.isWings(second));
+        assertFalse(access.shownOn(state(first, Map.of())));
+
+        var missing = new Instance(null, visible, new Object());
+        assertFalse(access.isWings(missing));
+        assertFalse(access.isWings(new Instance(new Cosmetic("c", null, Map.of("WINGS", 1)), visible, new Object())));
+        assertFalse(access.isWings(new Instance(new Cosmetic("d", new Slot("WINGS"), null), visible, new Object())));
+        assertFalse(access.isWings(new Instance(new Cosmetic("e", new Slot("WINGS"), Map.of()), visible, new Object())));
+        var wings = new Instance(new Cosmetic("f", new Slot("WINGS"), Map.of("EVENT", 1, "WINGS", 0)), visible, new Object());
+        assertTrue(access.isWings(wings));
+        assertTrue(access.shownOn(state(wings, Map.of())));
     }
 
     @Test

@@ -24,7 +24,7 @@ final class WingAccess {
 
     private record Access(Class<?> stateExt, Method getCosmetics, Method getManager, Method models, Method state,
                           Method hiddenParts, Method model, Method getCosmetic, Method locator, Method visible,
-                          Method slot, Method slotId, Method getId) {
+                          Method slot, Method slotId, Method categories, Method getId) {
         static Access find(Types types) throws ReflectiveOperationException {
             Class<?> ext = types.load("gg.essential.mixins.impl.client.model.PlayerEntityRenderStateExt");
             Class<?> manager = types.load("gg.essential.cosmetics.WearablesManager");
@@ -42,11 +42,17 @@ final class WingAccess {
                     types.load("gg.essential.cosmetics.state.WearableLocator").getMethod("getWearableVisible"),
                     cosmetic.getMethod("getSlot"),
                     types.load("gg.essential.mod.cosmetics.CosmeticSlot").getMethod("getId"),
+                    cosmetic.getMethod("getCategories"),
                     cosmetic.getMethod("getId"));
         }
 
         boolean isWings(Object instance) throws ReflectiveOperationException {
-            return EssentialWings.isWingSlot(slotId.invoke(slot.invoke(getCosmetic.invoke(instance))));
+            Object cosmetic = getCosmetic.invoke(instance);
+            if (cosmetic == null) return false;
+            Object equippedSlot = slot.invoke(cosmetic);
+            // Some Back cosmetics occupy the wing slot. Only consult membership for wing candidates.
+            return equippedSlot != null && EssentialWings.isWingSlot(slotId.invoke(equippedSlot))
+                    && EssentialWings.hasWingsCategory(categories.invoke(cosmetic));
         }
 
         boolean shownOn(Object renderState) throws ReflectiveOperationException {

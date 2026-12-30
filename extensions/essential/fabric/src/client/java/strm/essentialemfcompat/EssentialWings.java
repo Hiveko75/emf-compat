@@ -4,6 +4,8 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import org.slf4j.LoggerFactory;
 
+import java.util.Map;
+
 /**
  * Asks Essential whether a player wears wings. Essential is not on the compile path (its code is only added when the
  * game starts), so its methods are looked up by name. If one is missing, this says "no wings" from then on, with one
@@ -40,5 +42,9 @@ public final class EssentialWings {
 
     static boolean isWingSlot(Object slotId) {
         return WINGS.equals(slotId);
+    }
+
+    static boolean hasWingsCategory(Object categories) {
+        return categories instanceof Map<?, ?> membership && membership.containsKey(WINGS);
     }
 }
