@@ -14,6 +14,16 @@ class WingEmittersTest {
     private static final Vec3 RIGHT = new Vec3(-1, 2, 3);
 
     @Test
+    void listSamplersPreserveIdentityOnFallback() {
+        List<Emitter> empty = List.of();
+        assertSame(empty, WingEmitters.replaceOrKeep(empty, LEFT, RIGHT, null, null, null, 1));
+        var pair = List.of(new Emitter(Vec3.ZERO, true, "elytra", "left", true),
+                new Emitter(Vec3.ZERO, false, "elytra", "right", true));
+        assertSame(pair, WingEmitters.replaceOrKeep(pair, LEFT, RIGHT, null, null, new HashMap<>(), 1));
+        assertEquals(LEFT, WingEmitters.replaceOrKeep(pair, LEFT, RIGHT, null, null, null, 1).getFirst().position());
+    }
+
+    @Test
     void movesBothNestedFaPlayerTipsWithoutRenamingOrReorderingThem() {
         // FA+ Player keeps both tips under right_wing. The final bone determines the side.
         for (String model : List.of("elytra", "elytra2")) {

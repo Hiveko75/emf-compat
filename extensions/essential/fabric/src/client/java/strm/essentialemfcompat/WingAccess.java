@@ -1,5 +1,6 @@
 package strm.essentialemfcompat;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.Set;
@@ -13,25 +14,34 @@ final class WingAccess {
     }
 
     private final Types types;
+    private final Class<?> livePlayer;
     private final Consumer<Throwable> report;
     private volatile Access access;
     private volatile boolean failed;
 
     WingAccess(Types types, Consumer<Throwable> report) {
+        this(types, report, null);
+    }
+
+    WingAccess(Types types, Consumer<Throwable> report, Class<?> livePlayer) {
+        this.livePlayer = livePlayer;
         this.types = types;
         this.report = report;
     }
 
-    private record Access(Class<?> stateExt, Method getCosmetics, Method getManager, Method models, Method state,
+    private record Access(Class<?> stateExt, Method getCosmetics, Constructor<?> live,
+                          Method getManager, Method models, Method state,
                           Method hiddenParts, Method model, Method getCosmetic, Method locator, Method visible,
                           Method slot, Method slotId, Method categories, Method getId) {
-        static Access find(Types types) throws ReflectiveOperationException {
-            Class<?> ext = types.load("gg.essential.mixins.impl.client.model.PlayerEntityRenderStateExt");
+        static Access find(Types types, Class<?> livePlayer) throws ReflectiveOperationException {
+            Class<?> ext = livePlayer != null ? livePlayer : types.load("gg.essential.mixins.impl.client.model.PlayerEntityRenderStateExt");
             Class<?> manager = types.load("gg.essential.cosmetics.WearablesManager");
             Class<?> instance = types.load("gg.essential.model.ModelInstance");
             Class<?> cosmetic = types.load("gg.essential.network.cosmetics.Cosmetic");
             return new Access(ext,
-                    ext.getMethod("essential$getCosmetics"),
+                    livePlayer == null ? ext.getMethod("essential$getCosmetics") : null,
+                    livePlayer == null ? null : types.load("gg.essential.cosmetics.CosmeticsRenderState$Live")
+                            .getConstructor(livePlayer),
                     types.load("gg.essential.cosmetics.CosmeticsRenderState").getMethod("wearablesManager"),
                     manager.getMethod("getModels"),
                     manager.getMethod("getState"),
@@ -57,7 +67,8 @@ final class WingAccess {
 
         boolean shownOn(Object renderState) throws ReflectiveOperationException {
             if (!stateExt.isInstance(renderState)) return false;
-            Object cosmetics = getCosmetics.invoke(renderState);
+            // 1.21.1 uses Essential's live visibility rules directly on the client player.
+            Object cosmetics = live == null ? getCosmetics.invoke(renderState) : live.newInstance(renderState);
             // Null for an invisible player or a spectator, and with cosmetics switched off in the inventory.
             Object manager = cosmetics == null ? null : getManager.invoke(cosmetics);
             if (manager == null) return false;
@@ -129,7 +140,7 @@ final class WingAccess {
     }
 
     private synchronized Access resolve() throws ReflectiveOperationException {
-        if (access == null) access = Access.find(types);
+        if (access == null) access = Access.find(types, livePlayer);
         return access;
     }
 

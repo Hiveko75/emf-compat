@@ -19,6 +19,8 @@ final class EssentialTargets {
 
     /** The hook that finds the wings (ModelInstanceMixin). */
     static boolean wingHookMissing() throws IOException {
+        if (PlayerCosmetics.LIVE_PLAYER != null && read("/gg/essential/model/BedrockModel.class",
+                ClassReader.SKIP_CODE).methods.stream().noneMatch(m -> m.name.equals("render$render"))) return true;
         return read("/gg/essential/model/ModelInstance.class", ClassReader.SKIP_CODE).methods.stream()
                 .noneMatch(m -> m.name.equals("render"));
     }

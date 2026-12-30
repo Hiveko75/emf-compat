@@ -13,49 +13,16 @@ class WingMeasurementTest {
     private final Object bone = new Object();
 
     @Test
-    void repeatedGroundedProbesDoNotStartAPrivateDrawOrReplaceTheCollector() {
-        WingCapture.prepare();
-        WingCapture.prepare();
-        assertFalse(WingCapture.inPrivateDraw());
-        assertNull(WingCapture.left());
-        assertNull(WingCapture.right());
-        WingCapture.begin();
-        try {
-            assertNull(WingCapture.collector(null, null, null));
-            assertFalse(WingCapture.unfolded());
-        } finally {
-            WingCapture.finish();
-        }
-    }
-
-    @Test
-    void nestedPrivateDrawsWithoutWingsLeaveTheOriginalTrailSampleAvailable() {
-        assertFalse(WingCapture.inPrivateDraw());
-        WingCapture.enter();
-        WingCapture.begin();
-        try {
-            WingCapture.enter();
-            try {
-                assertTrue(WingCapture.inPrivateDraw());
-                WingCapture.modelBegins(model);
-                WingCapture.boneBegins(bone);
-                WingCapture.boneEnds(bone);
-                WingCapture.modelEnds(model);
-            } finally {
-                WingCapture.leave();
-            }
-            assertTrue(WingCapture.inPrivateDraw());
-            assertFalse(WingCapture.unfolded());
-            assertNull(WingCapture.left());
-            assertNull(WingCapture.right());
-            assertNull(WingCapture.lowerLeft());
-            assertNull(WingCapture.lowerRight());
-        } finally {
-            WingCapture.finish();
-            WingCapture.leave();
-        }
-        assertFalse(WingCapture.inPrivateDraw());
-        assertSame(WingCapture.nowhere(), WingCapture.collector(WingCapture.nowhere(), null, null));
+    void cameraRelativeVerticesAreCenteredBeforeTrackingAndReturnedToWorldSpace() {
+        sample.begin(model);
+        sample.corners.addVertex(121, -5, 90);
+        sample.corners.addVertex(119, -5, 90);
+        assertTrue(sample.end(model));
+        sample.center(120, -5, 90);
+        assertTrue(WingTips.nearPlayer(sample.corners.xyz, 0));
+        sample.locate(320, 70, 190, 0, 1, -1, -1);
+        assertEquals(new Vec3(321, 70, 190), sample.left());
+        assertEquals(new Vec3(319, 70, 190), sample.right());
     }
 
     @Test

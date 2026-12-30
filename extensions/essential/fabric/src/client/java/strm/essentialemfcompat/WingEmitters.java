@@ -19,6 +19,13 @@ public final class WingEmitters {
         return replace(original, left, right, null, null, snap, id);
     }
 
+    /** Keep the original result, including empty and invalid queries, when no safe pair exists. */
+    public static List<Emitter> replaceOrKeep(List<Emitter> original, Vec3 left, Vec3 right,
+            Vec3 lowerLeft, Vec3 lowerRight, Map<Integer, List<Emitter>> snap, int id) {
+        List<Emitter> result = replace(original, left, right, lowerLeft, lowerRight, snap, id);
+        return result == null ? original : result;
+    }
+
     /** With a second pair there are four tips, always in the same order: Elytra Contrails keeps its trails by place. */
     public static List<Emitter> replace(List<Emitter> original, Vec3 left, Vec3 right, Vec3 lowerLeft, Vec3 lowerRight,
             Map<Integer, List<Emitter>> snap, int id) {

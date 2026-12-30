@@ -3,15 +3,12 @@ package strm.essentialemfcompat.mixin;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dbrighthd.elytratrails.config.ModConfig;
-import dbrighthd.elytratrails.config.pack.ResolvedSampleSettings;
 import dbrighthd.elytratrails.rendering.Emitter;
 import dbrighthd.elytratrails.rendering.WingTipSampler;
 import net.minecraft.world.entity.Avatar;
-import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
-import strm.essentialemfcompat.EssentialEMFCompatClient;
 import strm.essentialemfcompat.WingCapture;
 import strm.essentialemfcompat.WingEmitters;
 
@@ -34,12 +31,7 @@ public abstract class WingTipSamplerMixin {
     @WrapMethod(method = "getPlayerTrailEmitterPositions", require = 0)
     private WingTipSampler.PlayerEmitters essentialemfcompat$fromEssentialWings(Avatar player, float partialTick,
             Operation<WingTipSampler.PlayerEmitters> original) {
-        boolean flying = player.isFallFlying();
-        boolean trails = EssentialEMFCompatClient.trailsFromWings();
-        if (!flying && trails) WingCapture.prepare();
-        boolean measure = flying && trails;
-        WingCapture.enter();
-        if (measure) WingCapture.begin();
+        boolean measure = WingCapture.startPlayer(player.isFallFlying());
         try {
             WingTipSampler.PlayerEmitters found = original.call(player, partialTick);
             if (!measure || !found.valid() || !WingCapture.unfolded()) return found;
@@ -48,20 +40,7 @@ public abstract class WingTipSamplerMixin {
                     config != null && config.alwaysSnapTrail ? gatheredTrailsThisFrame : null, player.getId());
             return tips == null ? found : new WingTipSampler.PlayerEmitters(true, tips);
         } finally {
-            if (measure) WingCapture.finish();
-            WingCapture.leave();
-        }
-    }
-
-    /** The mod's search for trail bones in a pack's player model: another private draw, left as it is. */
-    @WrapMethod(method = "getEntityTrailEmitterPositions", require = 0)
-    private WingTipSampler.EntityEmitters essentialemfcompat$privateDraw(Entity entity, float partialTick,
-            ResolvedSampleSettings settings, Operation<WingTipSampler.EntityEmitters> original) {
-        WingCapture.enter();
-        try {
-            return original.call(entity, partialTick, settings);
-        } finally {
-            WingCapture.leave();
+            WingCapture.endPlayer(measure);
         }
     }
 }

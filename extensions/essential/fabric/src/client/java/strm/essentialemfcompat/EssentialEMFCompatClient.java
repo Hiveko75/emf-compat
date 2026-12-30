@@ -33,17 +33,21 @@ public class EssentialEMFCompatClient implements ClientModInitializer {
         ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
             if (migrateEnabled(EMFCompatConfig.get().booleans)) EMFCompatConfig.save();
         });
-        ConfigRegistry.section(MOD_ID, "Essential")
-                .group(ConfigRegistry.DEFAULT_GROUP, null)
-                .addBoolean(KEY_ENABLED, "Cosmetics follow EMF", true,
+        var section = ConfigRegistry.section(MOD_ID, "Essential")
+                .group(ConfigRegistry.DEFAULT_GROUP, null);
+        if (PlayerCosmetics.LIVE_PLAYER == null) {
+            section
+                    .addBoolean(KEY_ENABLED, "Cosmetics follow EMF", true,
                         "On", "Essential cosmetics move with the EMF-animated player model.",
                         "Off", "Essential places cosmetics on the vanilla pose, as without this addon.")
-                .addChoice(KEY_ENABLED, KEY_METHOD, "Method",
+                    .addChoice(KEY_ENABLED, KEY_METHOD, "Method",
                         new double[]{METHOD_RESTORE, METHOD_SKIP},
                         new String[]{"Restore pose", "Skip setup"},
                         METHOD_RESTORE,
                         "Restore pose runs Essential's setup before restoring the animated pose. "
-                                + "Skip setup omits that call. Try Restore pose if emotes or cosmetics look wrong.")
+                                + "Skip setup omits that call. Try Restore pose if emotes or cosmetics look wrong.");
+        }
+        section
                 .addBoolean(KEY_WINGS, "Wings replace the elytra", true,
                         "On", "The elytra is not drawn on a player who wears Essential wings. Only the look changes.",
                         "Off", "Elytra and Essential wings are drawn together, as without this addon.")

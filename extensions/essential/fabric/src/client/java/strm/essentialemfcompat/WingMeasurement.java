@@ -43,6 +43,14 @@ final class WingMeasurement {
         return corners.count > 0;
     }
 
+    void center(float x, float y, float z) {
+        for (int i = 0; i < corners.count * 3; i += 3) {
+            corners.xyz[i] -= x;
+            corners.xyz[i + 1] -= y;
+            corners.xyz[i + 2] -= z;
+        }
+    }
+
     /** The private draw puts the player at the origin. Restore the player's actual world position. */
     void locate(double x, double y, double z, int first, int second, int third, int fourth) {
         left = position(x, y, z, first);

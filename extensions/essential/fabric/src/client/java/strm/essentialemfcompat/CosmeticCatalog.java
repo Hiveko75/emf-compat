@@ -1,6 +1,7 @@
 package strm.essentialemfcompat;
 
 import com.google.gson.GsonBuilder;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.loader.api.FabricLoader;
@@ -16,15 +17,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
-
 /** Client-only snapshot of Essential's catalog. No account, outfit or unlock data. */
 final class CosmeticCatalog {
     private CosmeticCatalog() {}
 
     static void register() {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) ->
-                dispatcher.register(literal("emfcompat").then(literal("catalog")
+                dispatcher.register(LiteralArgumentBuilder.<FabricClientCommandSource>literal("emfcompat")
+                        .then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("catalog")
                         .executes(command -> export(command.getSource())))));
     }
 

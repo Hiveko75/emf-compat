@@ -10,6 +10,27 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 class WingAccessTest {
+    public record Live(State player) {
+        public Manager wearablesManager() {
+            return player.essential$getCosmetics().wearablesManager();
+        }
+    }
+
+    @Test
+    void livePlayersUseTheSameCategoryAndVisibilityChecksAsSnapshots() {
+        var access = new WingAccess(name -> switch (name) {
+            case "gg.essential.cosmetics.CosmeticsRenderState", "gg.essential.cosmetics.CosmeticsRenderState$Live" -> Live.class;
+            default -> lookup(name);
+        }, error -> fail(error), State.class);
+        var back = new Instance(new Cosmetic("x", new Slot("WINGS"), Map.of("BACK", 1)),
+                new Locator(true), new Object());
+        assertFalse(access.shownOn(state(back, Map.of())));
+        assertTrue(access.shownOn(state(item("WINGS", true), Map.of())));
+        assertFalse(access.shownOn(state(item("WINGS", false), Map.of())));
+        assertFalse(access.shownOn(state(item("WINGS", true), Map.of("cosmetic", Set.of(Part.BODY)))));
+        assertFalse(access.shownOn(new Object()));
+    }
+
     enum Part { HEAD, BODY }
 
     record State(Cosmetics essential$getCosmetics) {}

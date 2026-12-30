@@ -1,7 +1,6 @@
 package strm.essentialemfcompat;
 
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import org.slf4j.LoggerFactory;
 
 import java.util.Map;
@@ -19,7 +18,8 @@ public final class EssentialWings {
     private static final WingAccess ACCESS = new WingAccess(
             name -> Class.forName(name, false, EssentialWings.class.getClassLoader()),
             error -> LoggerFactory.getLogger("EMF Compat: Essential")
-                    .warn("Could not ask Essential for wings; the elytra is drawn as usual ({})", error.toString()));
+                    .warn("Could not ask Essential for wings; the elytra is drawn as usual ({})", error.toString()),
+            PlayerCosmetics.LIVE_PLAYER);
 
     private EssentialWings() {}
 
@@ -29,7 +29,7 @@ public final class EssentialWings {
 
     /** True if Essential draws a wings cosmetic on this player. */
     public static boolean shownOn(Object renderState) {
-        return INSTALLED && renderState instanceof AvatarRenderState && ACCESS.shownOn(renderState);
+        return INSTALLED && PlayerCosmetics.PLAYER.isInstance(renderState) && ACCESS.shownOn(renderState);
     }
 
     static boolean isWings(Object modelInstance) {

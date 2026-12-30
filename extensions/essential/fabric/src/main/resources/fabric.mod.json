@@ -35,6 +35,6 @@
   },
   "suggests": {
     "essential-container": "*",
-    "elytratrails": ">=1.6.0"
+    "elytratrails": ">=${contrails_minimum}"
   }
 }

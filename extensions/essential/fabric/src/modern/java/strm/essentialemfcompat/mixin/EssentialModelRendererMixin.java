@@ -35,6 +35,8 @@ public abstract class EssentialModelRendererMixin {
     // Always use its full descriptor to exclude the bridge and the internal render overload.
     @WrapMethod(method = {
             "submit(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/client/renderer/entity/state/AvatarRenderState;FF)V",
+            // Essential is loaded after Loom remapping. Include its production Fabric descriptor.
+            "render(Lnet/minecraft/class_4587;Lnet/minecraft/class_11659;ILnet/minecraft/class_10055;FF)V",
             "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/client/renderer/entity/state/AvatarRenderState;FF)V"
     }, require = 0)
     private void essentialemfcompat$submit(PoseStack matrices, SubmitNodeCollector collector, int light,

@@ -8,8 +8,6 @@ import org.joml.Matrix4f;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
-import java.util.Map;
-import java.util.WeakHashMap;
 
 /**
  * Finds the tips of Essential's wings while Elytra Contrails looks for the tips of the elytra.
@@ -21,11 +19,8 @@ import java.util.WeakHashMap;
  * <p>Everything here runs on the render thread, inside that one call.
  */
 public final class WingCapture {
-    private static final WingMeasurement SAMPLE = new WingMeasurement();
-    /** Per wings a player wears (Essential's ModelInstance). */
-    private static final Map<Object, WingTips> TIPS = new WeakHashMap<>();
-    private static final Map<Object, WingPairs> PAIRS = new WeakHashMap<>();
-
+    private static final WingTracking TRACKING = new WingTracking();
+    private static final WingMeasurement SAMPLE = TRACKING.sample;
     private static int privateDraws;
     private static boolean wanted;
     private static final Matrix4f PLAYER_BOX = new Matrix4f();
@@ -38,19 +33,36 @@ public final class WingCapture {
     private WingCapture() {}
 
     private static InvocationHandler handler() {
-        return (proxy, method, args) -> switch (method.getName()) {
-            case "order" -> proxy;
-            case "submitCustomGeometry" -> {
-                if (SAMPLE.recording()) {
-                    ((SubmitNodeCollector.CustomGeometryRenderer) args[2]).render(((PoseStack) args[0]).last(), SAMPLE.corners);
-                }
-                yield null;
+        // On 1.21.11 the game methods have intermediary names at runtime. Identify
+        // order(int) and custom geometry by their types without allocating parameter arrays.
+        return (proxy, method, args) -> {
+            if (method.getReturnType().isInstance(proxy)) return proxy;
+            if (args != null && args.length == 3 && args[2] instanceof SubmitNodeCollector.CustomGeometryRenderer geometry
+                    && args[0] instanceof PoseStack stack) {
+                if (SAMPLE.recording()) geometry.render(stack.last(), SAMPLE.corners);
+                return null;
             }
-            case "equals" -> proxy == args[0];
-            case "hashCode" -> System.identityHashCode(proxy);
-            case "toString" -> "EMF Compat: Essential wing search";
-            default -> null; // every other submit method returns nothing
+            return switch (method.getName()) {
+                case "equals" -> proxy == args[0];
+                case "hashCode" -> System.identityHashCode(proxy);
+                case "toString" -> "EMF Compat: Essential wing search";
+                default -> null;
+            };
         };
+    }
+
+    /** Keep vanilla wings available to the sampler even when measurement is disabled. */
+    public static boolean startPlayer(boolean flying) {
+        boolean trails = EssentialEMFCompatClient.trailsFromWings();
+        if (!flying && trails) prepare();
+        enter();
+        if (flying && trails) begin();
+        return flying && trails;
+    }
+
+    public static void endPlayer(boolean measuring) {
+        if (measuring) finish();
+        leave();
     }
 
     /** Elytra Contrails starts to draw an entity for itself. */
@@ -79,18 +91,9 @@ public final class WingCapture {
     public static void prepare() {
         if (prepared) return;
         EssentialWings.prepare();
-        spare = new WingTips();
-        new WingPairs().look(null, SAMPLE.parts, SAMPLE.corners.xyz, new Matrix4f(), true);
+        TRACKING.prepare();
         WingEmitters.prepare();
         prepared = true;
-    }
-
-    private static WingTips spare;
-
-    private static WingTips tracker(Object ignored) {
-        WingTips next = spare;
-        spare = null;
-        return next != null ? next : new WingTips();
     }
 
     /** From here to {@link #finish}, wings that are drawn are measured. */
@@ -131,18 +134,7 @@ public final class WingCapture {
 
     public static void modelEnds(Object modelInstance) {
         if (!SAMPLE.end(modelInstance)) return;
-        Object model = EssentialWings.modelOf(modelInstance);
-        WingTips tips = TIPS.computeIfAbsent(modelInstance, WingCapture::tracker);
-        tips.look(model, SAMPLE.corners.xyz, SAMPLE.corners.count, PLAYER_BOX);
-        WingPairs.Tips four = EssentialEMFCompatClient.fourTrails()
-                ? PAIRS.computeIfAbsent(modelInstance, instance -> new WingPairs())
-                        .look(model, SAMPLE.parts, SAMPLE.corners.xyz, PLAYER_BOX, unfolded())
-                : null;
-        if (four == null) {
-            SAMPLE.locate(state.x, state.y, state.z, tips.left(), tips.right(), -1, -1);
-        } else {
-            SAMPLE.locate(state.x, state.y, state.z, four.at(0), four.at(1), four.at(2), four.at(3));
-        }
+        TRACKING.locate(modelInstance, PLAYER_BOX, unfolded(), state.x, state.y, state.z);
     }
 
     /** False while the wings unfold, the time in which Elytra Contrails starts no trail. */
