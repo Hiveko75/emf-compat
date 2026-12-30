@@ -115,38 +115,7 @@ public final class TorsoLean {
         float[] target = new float[5];
         boolean on = isEnabled() && EMFCompatCore.isCompatEnabled()
                 && !EMFCompatCore.isLocalPlayerInFirstPerson(uuid);
-        if (on) {
-            float[] head = InteractionRuntime.aim(uuid, Effector.HEAD);
-            if (head != null) {
-                target[0] += head[0] * FOLLOW_PITCH * head[2];
-                target[1] += Math.max(-MAX_YAW, Math.min(MAX_YAW, head[1] * FOLLOW_YAW)) * head[2];
-            }
-            for (var source : strm.touchnmotion.stages.BodyStages.TORSO) {
-                Hint hint = source.apply(uuid);
-                if (hint == null) continue;
-                target[0] += hint.pitch;
-                target[1] += hint.yaw;
-                target[2] += hint.roll;
-                target[3] += hint.shift;
-                target[4] += hint.headStaysOut;
-            }
-            // Carried by a boat or a cart the body's motion is the vehicle's, and the ride answers for it itself.
-            if (EMFCompatConfig.getBoolean(KEY_MOTION, true) && !player.isPassenger()) {
-                MotionRuntime.Motion m = MotionRuntime.get(uuid);
-                // Less of it with held arms another mod poses, none with the torso taken (aiming).
-                float share = strm.touchnmotion.compat.BodyClaims.motionShare(uuid);
-                // Speeding up forwards is +xRot (forwards); a turn to the right leans right, +zRot.
-                target[0] += clamp(m.accelForward() * ACCEL_PITCH) * share;
-                target[2] += clamp(m.turnRate() * m.speed() * TURN_ROLL) * share;
-            }
-            FootGrounding.Weight feet = FootGrounding.torsoHint(uuid);
-            if (feet != null) {
-                // Leaning forward is +xRot (as the vanilla crouch); over the left foot (+x) the torso rolls left (-zRot).
-                target[0] += feet.climb() * CLIMB_PITCH + feet.reach() * REACH_PITCH;
-                target[2] -= feet.side() * ROLL;
-                target[3] += feet.side() * SHIFT;
-            }
-        }
+        if (on) collectLean(player, uuid, target);
         float k = Smoothing.snapFirst(dt, SECONDS);
         float[] lean = entry.value.lean;
         for (int i = 0; i < 5; i++) lean[i] += (target[i] - lean[i]) * k;
@@ -157,6 +126,39 @@ public final class TorsoLean {
         float share = player.isCrouching() ? 0.35f : 0.15f;
         state.legShare += (share - state.legShare) * k;
         state.crouch += ((player.isCrouching() ? 1 : 0) - state.crouch) * k;
+    }
+
+    private static void collectLean(AbstractClientPlayer player, UUID uuid, float[] target) {
+        float[] head = InteractionRuntime.aim(uuid, Effector.HEAD);
+        if (head != null) {
+            target[0] += head[0] * FOLLOW_PITCH * head[2];
+            target[1] += Math.max(-MAX_YAW, Math.min(MAX_YAW, head[1] * FOLLOW_YAW)) * head[2];
+        }
+        for (var source : strm.touchnmotion.stages.BodyStages.TORSO) {
+            Hint hint = source.apply(uuid);
+            if (hint == null) continue;
+            target[0] += hint.pitch;
+            target[1] += hint.yaw;
+            target[2] += hint.roll;
+            target[3] += hint.shift;
+            target[4] += hint.headStaysOut;
+        }
+        // Carried by a boat or a cart the body's motion is the vehicle's, and the ride answers for it itself.
+        if (EMFCompatConfig.getBoolean(KEY_MOTION, true) && !player.isPassenger()) {
+            MotionRuntime.Motion m = MotionRuntime.get(uuid);
+            // Less of it with held arms another mod poses, none with the torso taken (aiming).
+            float share = strm.touchnmotion.compat.BodyClaims.motionShare(uuid);
+            // Speeding up forwards is +xRot (forwards); a turn to the right leans right, +zRot.
+            target[0] += clamp(m.accelForward() * ACCEL_PITCH) * share;
+            target[2] += clamp(m.turnRate() * m.speed() * TURN_ROLL) * share;
+        }
+        FootGrounding.Weight feet = FootGrounding.torsoHint(uuid);
+        if (feet != null) {
+            // Leaning forward is +xRot (as the vanilla crouch); over the left foot (+x) the torso rolls left (-zRot).
+            target[0] += feet.climb() * CLIMB_PITCH + feet.reach() * REACH_PITCH;
+            target[2] -= feet.side() * ROLL;
+            target[3] += feet.side() * SHIFT;
+        }
     }
 
     /** The torso's lean this mod adds, radians: forward ({@code xRot}) and to the side ({@code zRot}); {@code null} when none is known. */
@@ -197,21 +199,9 @@ public final class TorsoLean {
         boolean trace = EMFCompatConfig.getBoolean(WallSqueeze.KEY_TRACE, false);
         Vector3f attachment = trace ? new Quaternionf().rotationZYX(body.zRot, body.yRot, body.xRot)
                 .conjugate().transform(new Vector3f(waist).sub(body.x, body.y, body.z)) : null;
-        Vector3f rightSole = trace && right != null ? Body.sole(right) : null;
-        Vector3f leftSole = trace && left != null ? Body.sole(left) : null;
-        for (String name : new String[]{"right_leg", "left_leg"}) {
-            ModelPart leg = parts.apply(name);
-            if (leg == null) continue;
-            var follow = PelvisFollow.leg(new Vector3f(leg.x, leg.y, leg.z),
-                    leg.xRot, leg.yRot, leg.zRot, 12 * leg.yScale, waist,
-                    state.wallYaw * state.legShare, state.wallShift);
-            leg.x = follow.pivot().x;
-            leg.y = follow.pivot().y;
-            leg.z = follow.pivot().z;
-            leg.xRot = follow.pitch();
-            leg.yRot = follow.yaw();
-            leg.zRot = follow.roll();
-        }
+        Vector3f rightSole = tracedSole(trace, right);
+        Vector3f leftSole = tracedSole(trace, left);
+        followLegs(state, parts, waist);
         // If leg reach limits some hip movement, keep the torso over the movement
         // actually achieved rather than shifting it away from the planted legs.
         float[] carriedLean = lean.clone();
@@ -254,15 +244,45 @@ public final class TorsoLean {
         body.y += contactRelease.y;
         body.z += contactRelease.z;
         correction.add(contactRelease);
-        if (trace) {
-            Vector3f attached = new Quaternionf().rotationZYX(body.zRot, body.yRot, body.xRot)
-                    .transform(attachment).add(body.x, body.y, body.z);
-            Vector3f expected = new Vector3f(carriedWaist).add(carriedLean[3], -relief, 0).add(retreat).add(correction);
-            float soleDrift = Math.max(rightSole == null ? 0 : rightSole.distance(Body.sole(right)),
-                    leftSole == null ? 0 : leftSole.distance(Body.sole(left)));
-            LOGGER.info("[PelvisTrace] wallYaw={} attachmentGap={} soleDrift={} crouchRelief={} hipDrop={} retreat={}",
-                    state.wallYaw, attached.distance(expected), soleDrift, relief, carriedWaist.y - waist.y, retreat.z);
+        if (trace) tracePelvis(state, body, attachment, right, left, rightSole, leftSole, waist,
+                carriedWaist, carriedLean[3], relief, retreat, correction);
+        carryParts(parts, turn, waist, carriedLean, retreat, correction, carriedWaist, relief);
+    }
+
+    private static void followLegs(State state, Function<String, ModelPart> parts, Vector3f waist) {
+        for (String name : new String[]{"right_leg", "left_leg"}) {
+            ModelPart leg = parts.apply(name);
+            if (leg == null) continue;
+            var follow = PelvisFollow.leg(new Vector3f(leg.x, leg.y, leg.z),
+                    leg.xRot, leg.yRot, leg.zRot, 12 * leg.yScale, waist,
+                    state.wallYaw * state.legShare, state.wallShift);
+            leg.x = follow.pivot().x;
+            leg.y = follow.pivot().y;
+            leg.z = follow.pivot().z;
+            leg.xRot = follow.pitch();
+            leg.yRot = follow.yaw();
+            leg.zRot = follow.roll();
         }
+    }
+
+    private static Vector3f tracedSole(boolean trace, ModelPart leg) {
+        return trace && leg != null ? Body.sole(leg) : null;
+    }
+
+    private static void tracePelvis(State state, ModelPart body, Vector3f attachment, ModelPart right, ModelPart left,
+                                    Vector3f rightSole, Vector3f leftSole, Vector3f waist, Vector3f carriedWaist,
+                                    float shift, float relief, Vector3f retreat, Vector3f correction) {
+        Vector3f attached = new Quaternionf().rotationZYX(body.zRot, body.yRot, body.xRot)
+                .transform(attachment).add(body.x, body.y, body.z);
+        Vector3f expected = new Vector3f(carriedWaist).add(shift, -relief, 0).add(retreat).add(correction);
+        float soleDrift = Math.max(rightSole == null ? 0 : rightSole.distance(Body.sole(right)),
+                leftSole == null ? 0 : leftSole.distance(Body.sole(left)));
+        LOGGER.info("[PelvisTrace] wallYaw={} attachmentGap={} soleDrift={} crouchRelief={} hipDrop={} retreat={}",
+                state.wallYaw, attached.distance(expected), soleDrift, relief, carriedWaist.y - waist.y, retreat.z);
+    }
+
+    private static void carryParts(Function<String, ModelPart> parts, Quaternionf turn, Vector3f waist, float[] carriedLean,
+                                   Vector3f retreat, Vector3f correction, Vector3f carriedWaist, float relief) {
         for (String name : CARRIED) {
             ModelPart part = parts.apply(name);
             if (part == null) continue;
@@ -278,7 +298,6 @@ public final class TorsoLean {
             part.z += carriedWaist.z - waist.z;
         }
     }
-
 
     /** Moves a part's pivot round the waist by {@code turn}, shifts it, and adds the turn to it. */
     private static void carry(ModelPart part, Quaternionf turn, Vector3f waist, float[] lean) {

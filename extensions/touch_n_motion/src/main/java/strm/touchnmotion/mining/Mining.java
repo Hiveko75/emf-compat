@@ -73,7 +73,6 @@ public final class Mining implements InteractionProvider {
     private static final int PRIORITY = 10;
     private static final Candidate.Timing TIMING = new Candidate.Timing(0.08, 0.25, 0.05);
 
-
     /** Looking at a block this close, blocks from the eyes, the arm stays wound up over it between hits. */
     private static final double HOVER_RANGE = 3.0;
     private static final double HOVER_KEEP = 0.5;
@@ -169,6 +168,46 @@ public final class Mining implements InteractionProvider {
         State state = STATES.seen(player.getUUID(), context.now()).value;
         float partial = strm.touchnmotion.platform.Platform.partialTick(false);
         long now = context.now();
+        if (removed(context, state, now)) return;
+        if (strm.touchnmotion.platform.Platform.swinging(player)) state.swungAt = now;
+        BlockPos pos = breaking(player, state, now);
+        boolean breaking = pos != null;
+        if (breaking) state.minedAt = now;
+        state.breaking = breaking;
+        ToolSwing.Tool tool = tool(player.getMainHandItem());
+        // Between hits - for a while after breaking at a block - a block looked at close by keeps
+        // the arm wound up over it. Further off to let go than to take it, so it does not flicker.
+        pos = hover(player, state, now, partial, pos, tool);
+        // Crack progress can outlive the block; it must not keep a contact with air.
+        boolean disappeared = pos != null && player.level().getBlockState(pos).isAir();
+        if (disappeared) {
+            pos = null;
+            state.minedAt = 0; // Do not reacquire the floor through the removed block on the next frame.
+        }
+        if (pos == null || invalidPose(player)) {
+            state.active = false;
+            context.decide(disappeared ? "target-removed" : pos == null ? "none" : "off:pose");
+            return;
+        }
+        float phase = player.getAttackAnim(partial);
+        aimAt(context, state, pos, phase, tool, partial);
+
+        Vector3f to = new Vector3f(state.hit).sub(state.right ? RIGHT_SHOULDER : LEFT_SHOULDER);
+        float[] aim = ToolSwing.solve(to, state.tool);
+        out.add(Candidate.single(id(), Category.ACTIVE, PRIORITY, 1f, TIMING,
+                Effector.arm(state.right), new float[]{aim[0], aim[1]}).withTarget(
+                new strm.touchnmotion.interaction.ContactTarget(SubLevels.at(player.level(), pos), pos, player.level().getBlockState(pos).getBlock())));
+        // The swing is the strike.
+        context.claimArms();
+        context.decide((breaking ? "mine:" : "hover:") + state.tool.name() + (aim[2] > 1.05f ? ":short" : ":contact"));
+    }
+
+    private static boolean invalidPose(AbstractClientPlayer player) {
+        return player.isSleeping() || (player.getPose() != Pose.STANDING && player.getPose() != Pose.CROUCHING);
+    }
+
+    private static boolean removed(InteractionContext context, State state, long now) {
+        var player = context.player();
         state.player = player;
         state.frame = context.frame();
         state.effort += ((state.active ? 1f : 0f) - state.effort) * Smoothing.follow(context.dt(), BODY_SECONDS);
@@ -178,40 +217,28 @@ public final class Mining implements InteractionProvider {
             state.active = false;
             state.minedAt = 0;
             context.decide("target-removed");
-            return;
+            return true;
         }
-        if (strm.touchnmotion.platform.Platform.swinging(player)) state.swungAt = now;
-        BlockPos pos = breaking(player, state, now);
-        boolean breaking = pos != null;
-        if (breaking) state.minedAt = now;
-        state.breaking = breaking;
-        ToolSwing.Tool tool = tool(player.getMainHandItem());
-        // Between hits - for a while after breaking at a block - a block looked at close by keeps
-        // the arm wound up over it. Further off to let go than to take it, so it does not flicker.
+        return false;
+    }
+
+    private static BlockPos hover(AbstractClientPlayer player, State state, long now, float partial, BlockPos pos, ToolSwing.Tool tool) {
         if (pos == null && state.minedAt != 0 && (now - state.minedAt) / 1e9 < HOVER_SECONDS) {
             pos = looked(player, partial, state.active ? HOVER_RANGE + HOVER_KEEP : HOVER_RANGE);
         }
         if (tool == null) pos = null;
-        // Crack progress can outlive the block; it must not keep a contact with air.
-        boolean disappeared = pos != null && player.level().getBlockState(pos).isAir();
-        if (disappeared) {
-            pos = null;
-            state.minedAt = 0; // Do not reacquire the floor through the removed block on the next frame.
-        }
-        if (pos == null || player.isSleeping()
-                || (player.getPose() != Pose.STANDING && player.getPose() != Pose.CROUCHING)) {
-            state.active = false;
-            context.decide(disappeared ? "target-removed" : pos == null ? "none" : "off:pose");
-            return;
-        }
-        float phase = player.getAttackAnim(partial);
+        return pos;
+    }
+
+    private static void aimAt(InteractionContext context, State state, BlockPos pos, float phase, ToolSwing.Tool tool, float partial) {
+        var player = context.player();
         IKFrame frame = context.frame();
         // The point, in the world, is taken again at the start of each swing and for a new block;
         // only looking and not swinging, it follows the look. It glides there, never jumps.
         SubLevels.Space space = SubLevels.at(player.level(), pos);
         Vec3 point = space.toLocal(point(player, pos, partial));
         if (!state.active || !space.same(state.space)) state.point = state.aimed = point;
-        else if (!pos.equals(state.pos) || phase < state.phase - NEW_SWING || !breaking && phase <= 0f) state.aimed = point;
+        else if (!pos.equals(state.pos) || phase < state.phase - NEW_SWING || !state.breaking && phase <= 0f) state.aimed = point;
         state.space = space;
         state.point = state.point.lerp(state.aimed, Smoothing.follow(context.dt(), POINT_SECONDS));
         // Where it is on the model this frame: the player may walk or turn meanwhile.
@@ -227,15 +254,6 @@ public final class Mining implements InteractionProvider {
         state.phase = phase;
         state.right = Body.right(player, true);
         state.tool = tool;
-
-        Vector3f to = new Vector3f(state.hit).sub(state.right ? RIGHT_SHOULDER : LEFT_SHOULDER);
-        float[] aim = ToolSwing.solve(to, state.tool);
-        out.add(Candidate.single(id(), Category.ACTIVE, PRIORITY, 1f, TIMING,
-                Effector.arm(state.right), new float[]{aim[0], aim[1]}).withTarget(
-                new strm.touchnmotion.interaction.ContactTarget(SubLevels.at(player.level(), pos), pos, player.level().getBlockState(pos).getBlock())));
-        // The swing is the strike.
-        context.claimArms();
-        context.decide((breaking ? "mine:" : "hover:") + state.tool.name() + (aim[2] > 1.05f ? ":short" : ":contact"));
     }
 
     /**

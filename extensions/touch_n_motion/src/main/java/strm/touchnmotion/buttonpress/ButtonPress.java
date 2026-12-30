@@ -71,7 +71,6 @@ public final class ButtonPress implements InteractionProvider {
     /** The grips worked out in the solve going on now; emptied as each one starts. */
     private static final java.util.Map<Long, Vec3> GRIPS = new java.util.HashMap<>();
 
-
     public static final ButtonPress INSTANCE = new ButtonPress();
     public static final String KEY_ENABLED = "buttonpress.enabled";
     public static final String KEY_STRETCH = "buttonpress.stretch";
@@ -144,7 +143,6 @@ public final class ButtonPress implements InteractionProvider {
 
     private static final long NEVER = 0L;
 
-
     private static final EntityStates<State> STATES = new EntityStates<>(State::new);
 
     private ButtonPress() {
@@ -216,7 +214,6 @@ public final class ButtonPress implements InteractionProvider {
         AbstractClientPlayer player = context.player();
         long now = context.now();
         State state = STATES.seen(player.getUUID(), now).value;
-        double dt = context.dt();
         GRIPS.clear();
         java.util.Arrays.fill(state.lean, 0f);
         float[] legTarget = null;
@@ -232,33 +229,20 @@ public final class ButtonPress implements InteractionProvider {
                 return;
             }
             Level level = player.level();
-            if (now - state.scannedAt > SCAN_EVERY_NANOS || state.nearby.isEmpty() && state.scannedAt == 0) {
-                scan(player, state);
-                state.scannedAt = now;
-            }
-            BlockPos pressed = pressed(level, state);
             IKFrame frame = context.frame();
-            BlockPos target = look(player, frame, state);
-            if (pressed != null && level.getBlockState(pressed).getBlock() instanceof ButtonBlock
-                    && reachable(player, frame, pressed)) target = pressed;
-            if (pressed != null && pressed.equals(target)) state.pressedAt = now;
+            BlockPos target = findButton(player, state, frame, level, now);
             if (target == null) {
                 state.target = null;
                 context.decide(state.why);
                 return;
             }
-            if (!target.equals(state.target)) state.pressedAt = pressed != null && pressed.equals(target) ? now : NEVER;
             state.target = target;
             boolean pressing = state.pressedAt != NEVER && (now - state.pressedAt) / 1e9 < PRESS_SECONDS;
 
             BlockState block = level.getBlockState(target);
             Foot foot = foot(player, frame, target, block, state.legWeight > 1e-3f ? state.footRight : null);
             if (foot != null) {
-                state.footRight = foot.right;
-                // The torso turns a little towards the foot on the button: -yRot turns right.
-                state.lean[1] = (foot.right ? -1f : 1f) * FOOT_YAW;
-                legTarget = foot.leg(pressing ? FOOT_PRESS : FOOT_HOVER);
-                context.decide((pressing ? "stamp-" : "foot-") + (foot.right ? "R" : "L"));
+                legTarget = stamp(context, state, foot, pressing);
                 return;
             }
             Hand hand = hand(player, frame, target, block, state);
@@ -270,36 +254,11 @@ public final class ButtonPress implements InteractionProvider {
             // shoulder really is; this one is what the arbiter and the fade work with.
             float[] aim = {hand.aim.x(), hand.aim.y()};
             Effector arm = Effector.arm(hand.right);
-            Vector3f shoulder = hand.right ? RIGHT_SHOULDER : LEFT_SHOULDER;
-            state.right = hand.right;
-            // A lever's handle flips over when it is thrown: the hand goes over with it.
-            if (InteractionRuntime.weight(player.getUUID(), arm, id()) < 1e-3f) state.button.set(hand.button);
-            else state.button.lerp(hand.button, Smoothing.follow(dt, GRIP_SECONDS));
-            state.groundReach = player.onGround() && !Seated.seated(player)
-                    && (!player.isCrouching() || hand.button.y > shoulder.y + 4);
-            state.vanillaLever = block.getBlock() instanceof LeverBlock;
-            if (state.groundReach)
-                leverWanted.set(LeverEffort.shift(hand.button, pressing)).mul(state.vanillaLever ? 1 : .35f);
-            state.push.zero();
-            if (pressing) {
-                state.lean[0] = hand.pitch;
-                state.lean[1] = hand.yaw;
-                // A button: the palm goes in with it and comes back, the torso following a little.
-                if (block.getBlock() instanceof ButtonBlock) {
-                    float push = (float) Math.sin(Math.PI * Math.min(1.0, (now - state.pressedAt) / 1e9 / PRESS_SECONDS));
-                    Vec3 at = grip(player, target, block);
-                    Vec3 in = SubLevels.at(level, target).directionToWorld(outwards(block)).scale(-PUSH_DEPTH / 16.0);
-                    state.push.set(Body.model(frame, at.add(in)).sub(Body.model(frame, at))).mul(push);
-                    state.lean[0] += PUSH_LEAN * push;
-                }
-            }
+            Vector3f shoulder = placeHand(context, state, hand, block, arm, leverWanted, pressing);
+            press(context, state, hand, block, target, pressing);
             // Past the arm's length the whole body reaches: the torso leans towards the target,
             // forwards and to its side, as far as the reach asks.
-            if (!Seated.seated(player) && EMFCompatConfig.getBoolean(KEY_STRETCH, true)) {
-                float reach = new Vector3f(hand.button).sub(shoulder).length() / ARM;
-                stretchTarget = ReachPose.weight(reach);
-                if (!state.groundReach) ReachPose.lean(hand.button, stretchTarget, state.lean);
-            }
+            stretchTarget = stretch(player, hand, state, shoulder);
             // The press swings the arm, and that blow is the press's weight: it is drawn on this hand,
             // whichever the game swings, the torso turning with it; a button's palm push goes over it.
             out.add(Candidate.single(id(), Category.USE, PRIORITY, 1f, TIMING, arm, aim).withTarget(
@@ -308,16 +267,90 @@ public final class ButtonPress implements InteractionProvider {
             context.claimArms();
             context.decide((pressing ? "press-" : "hover-") + (hand.right ? "R" : "L"));
         } finally {
-            state.leverStep.stride = state.vanillaLever ? 1 : .35f;
-            state.leverStep.height = state.vanillaLever ? .35f : .18f;
-            state.leverStep.observe(player, context.frame(), state.groundReach, state.button, state.pressedAt);
-            state.leverLoad.lerp(leverWanted, Smoothing.follow(dt, leverWanted.lengthSquared() > state.leverLoad.lengthSquared() ? .09 : .14));
-            if (state.leverLoad.lengthSquared() < 1e-8f) state.leverLoad.zero();
-            legs(state, legTarget, dt);
-            state.stretch += (stretchTarget - state.stretch)
-                    * (stretchTarget > state.stretch ? Smoothing.fadeIn(dt, ReachPose.SECONDS) : Smoothing.fadeOut(dt, ReachPose.SECONDS));
-            if (state.stretch < 1e-3f) state.stretch = 0f;
+            settle(context, state, leverWanted, legTarget, stretchTarget);
         }
+    }
+
+    private static float stretch(AbstractClientPlayer player, Hand hand, State state, Vector3f shoulder) {
+        float stretchTarget = 0f;
+        if (!Seated.seated(player) && EMFCompatConfig.getBoolean(KEY_STRETCH, true)) {
+            float reach = new Vector3f(hand.button).sub(shoulder).length() / ARM;
+            stretchTarget = ReachPose.weight(reach);
+            if (!state.groundReach) ReachPose.lean(hand.button, stretchTarget, state.lean);
+        }
+        return stretchTarget;
+    }
+
+    private static BlockPos findButton(AbstractClientPlayer player, State state, IKFrame frame, Level level, long now) {
+        if (now - state.scannedAt > SCAN_EVERY_NANOS || state.nearby.isEmpty() && state.scannedAt == 0) {
+            scan(player, state);
+            state.scannedAt = now;
+        }
+        BlockPos pressed = pressed(level, state);
+        BlockPos target = look(player, frame, state);
+        if (pressed != null && level.getBlockState(pressed).getBlock() instanceof ButtonBlock
+                && reachable(player, frame, pressed)) target = pressed;
+        if (pressed != null && pressed.equals(target)) state.pressedAt = now;
+        if (target != null && !target.equals(state.target)) state.pressedAt = pressed != null && pressed.equals(target) ? now : NEVER;
+        return target;
+    }
+
+    private static float[] stamp(InteractionContext context, State state, Foot foot, boolean pressing) {
+        state.footRight = foot.right;
+        // The torso turns a little towards the foot on the button: -yRot turns right.
+        state.lean[1] = (foot.right ? -1f : 1f) * FOOT_YAW;
+        float[] legTarget = foot.leg(pressing ? FOOT_PRESS : FOOT_HOVER);
+        context.decide((pressing ? "stamp-" : "foot-") + (foot.right ? "R" : "L"));
+        return legTarget;
+    }
+
+    private Vector3f placeHand(InteractionContext context, State state, Hand hand, BlockState block, Effector arm, Vector3f leverWanted, boolean pressing) {
+        var player = context.player();
+        Vector3f shoulder = hand.right ? RIGHT_SHOULDER : LEFT_SHOULDER;
+        state.right = hand.right;
+        // A lever's handle flips over when it is thrown: the hand goes over with it.
+        if (InteractionRuntime.weight(player.getUUID(), arm, id()) < 1e-3f) state.button.set(hand.button);
+        else state.button.lerp(hand.button, Smoothing.follow(context.dt(), GRIP_SECONDS));
+        state.groundReach = player.onGround() && !Seated.seated(player)
+                && (!player.isCrouching() || hand.button.y > shoulder.y + 4);
+        state.vanillaLever = block.getBlock() instanceof LeverBlock;
+        if (state.groundReach)
+            leverWanted.set(LeverEffort.shift(hand.button, pressing)).mul(state.vanillaLever ? 1 : .35f);
+        return shoulder;
+    }
+
+    private static void press(InteractionContext context, State state, Hand hand, BlockState block, BlockPos target, boolean pressing) {
+        var player = context.player();
+        var level = player.level();
+        var frame = context.frame();
+        long now = context.now();
+        state.push.zero();
+        if (pressing) {
+            state.lean[0] = hand.pitch;
+            state.lean[1] = hand.yaw;
+            // A button: the palm goes in with it and comes back, the torso following a little.
+            if (block.getBlock() instanceof ButtonBlock) {
+                float push = (float) Math.sin(Math.PI * Math.min(1.0, (now - state.pressedAt) / 1e9 / PRESS_SECONDS));
+                Vec3 at = grip(player, target, block);
+                Vec3 in = SubLevels.at(level, target).directionToWorld(outwards(block)).scale(-PUSH_DEPTH / 16.0);
+                state.push.set(Body.model(frame, at.add(in)).sub(Body.model(frame, at))).mul(push);
+                state.lean[0] += PUSH_LEAN * push;
+            }
+        }
+    }
+
+    private static void settle(InteractionContext context, State state, Vector3f leverWanted, float[] legTarget, float stretchTarget) {
+        var player = context.player();
+        double dt = context.dt();
+        state.leverStep.stride = state.vanillaLever ? 1 : .35f;
+        state.leverStep.height = state.vanillaLever ? .35f : .18f;
+        state.leverStep.observe(player, context.frame(), state.groundReach, state.button, state.pressedAt);
+        state.leverLoad.lerp(leverWanted, Smoothing.follow(dt, leverWanted.lengthSquared() > state.leverLoad.lengthSquared() ? .09 : .14));
+        if (state.leverLoad.lengthSquared() < 1e-8f) state.leverLoad.zero();
+        legs(state, legTarget, dt);
+        state.stretch += (stretchTarget - state.stretch)
+                * (stretchTarget > state.stretch ? Smoothing.fadeIn(dt, ReachPose.SECONDS) : Smoothing.fadeOut(dt, ReachPose.SECONDS));
+        if (state.stretch < 1e-3f) state.stretch = 0f;
     }
 
     /**
@@ -368,11 +401,8 @@ public final class ButtonPress implements InteractionProvider {
 
     /** Levers require a direct hit; a button a hit on it or on the block it is on, and then the look cone. */
     private static BlockPos look(AbstractClientPlayer player, IKFrame frame, State state) {
-        // A lever held and dragged with Lever drugster keeps the hand, wherever the look goes meanwhile.
-        BlockPos dragged = player == net.minecraft.client.Minecraft.getInstance().player ? HandleLevers.dragged()
-                : strm.touchnmotion.net.Inputs.throttle(player);
-        if (dragged != null && state.nearby.contains(dragged) && HandleLevers.is(player.level().getBlockState(dragged))
-                && reachable(player, frame, dragged)) return dragged;
+        BlockPos dragged = draggedTarget(player, frame, state);
+        if (dragged != null) return dragged;
         Vec3 eye = player.getEyePosition();
         var hit = strm.touchnmotion.net.Inputs.sight(player, 3, 1);
         Vec3 view = player.getViewVector(1f);
@@ -387,29 +417,16 @@ public final class ButtonPress implements InteractionProvider {
             BlockState block = player.level().getBlockState(pos);
             if (!isTarget(block)) continue;
             // Proximity/body heading alone must never pull a hand toward a side lever.
-            if (block.getBlock() instanceof LeverBlock || ThrottleLever.is(block) || PhysicsAssembler.is(block) || HandleLevers.is(block)) {
-                if (hit instanceof net.minecraft.world.phys.BlockHitResult aimed && pos.equals(aimed.getBlockPos())
-                        && reachable(player, frame, pos)) return pos;
+            if (directAim(block)) {
+                if (aimedAt(hit, pos) && reachable(player, frame, pos)) return pos;
                 continue;
             }
             // A button only when it is aimed at - it, or the block it is on: passing one by, or a
             // look somewhere near it, reached for it and read as the player grabbing at walls.
-            if (!(hit instanceof net.minecraft.world.phys.BlockHitResult aimed)
-                    || !pos.equals(aimed.getBlockPos()) && !support(pos, block).equals(aimed.getBlockPos())) continue;
+            if (!aimedNear(hit, pos, block)) continue;
             Vec3 grip = grip(player, pos, block);
-            double dot;
-            if (fromAfar(block)) {
-                Vec3 flat = new Vec3(grip.x - chest.x, 0, grip.z - chest.z);
-                if (grip.subtract(chest).length() > SCAN_RADIUS + 0.5) continue;
-                // Right over or under the chest there is no way across: it counts as ahead.
-                dot = flat.length() < 0.2 ? 1 : flat.normalize().dot(facing);
-                if (dot <= LEVER_CONE) continue;
-            } else {
-                Vec3 to = grip.subtract(eye);
-                if (to.length() > SCAN_RADIUS + 0.5) continue;
-                dot = to.normalize().dot(view);
-                if (dot <= LOOK_CONE) continue;
-            }
+            double dot = alignment(block, grip, chest, facing, eye, view);
+            if (dot == Double.NEGATIVE_INFINITY) continue;
             dot += pos.equals(state.target) ? 0.03 : 0;
             // With the trace on, what was nearest and how far it was, when nothing is in reach.
             if (dot > viewDot && DebugLog.trace()) {
@@ -424,6 +441,45 @@ public final class ButtonPress implements InteractionProvider {
             }
         }
         return best;
+    }
+
+    private static BlockPos draggedTarget(AbstractClientPlayer player, IKFrame frame, State state) {
+        // A lever held and dragged with Lever drugster keeps the hand, wherever the look goes meanwhile.
+        BlockPos dragged = player == net.minecraft.client.Minecraft.getInstance().player ? HandleLevers.dragged()
+                : strm.touchnmotion.net.Inputs.throttle(player);
+        if (dragged != null && state.nearby.contains(dragged) && HandleLevers.is(player.level().getBlockState(dragged))
+                && reachable(player, frame, dragged)) return dragged;
+        return null;
+    }
+
+    private static boolean directAim(BlockState block) {
+        return block.getBlock() instanceof LeverBlock || ThrottleLever.is(block) || PhysicsAssembler.is(block) || HandleLevers.is(block);
+    }
+
+    private static boolean aimedAt(net.minecraft.world.phys.HitResult hit, BlockPos pos) {
+        return hit instanceof net.minecraft.world.phys.BlockHitResult aimed && pos.equals(aimed.getBlockPos());
+    }
+
+    private static boolean aimedNear(net.minecraft.world.phys.HitResult hit, BlockPos pos, BlockState block) {
+        return hit instanceof net.minecraft.world.phys.BlockHitResult aimed
+                && (pos.equals(aimed.getBlockPos()) || support(pos, block).equals(aimed.getBlockPos()));
+    }
+
+    private static double alignment(BlockState block, Vec3 grip, Vec3 chest, Vec3 facing, Vec3 eye, Vec3 view) {
+        double dot;
+        if (fromAfar(block)) {
+            Vec3 flat = new Vec3(grip.x - chest.x, 0, grip.z - chest.z);
+            if (grip.subtract(chest).length() > SCAN_RADIUS + 0.5) return Double.NEGATIVE_INFINITY;
+            // Right over or under the chest there is no way across: it counts as ahead.
+            dot = flat.length() < 0.2 ? 1 : flat.normalize().dot(facing);
+            if (dot <= LEVER_CONE) return Double.NEGATIVE_INFINITY;
+        } else {
+            Vec3 to = grip.subtract(eye);
+            if (to.length() > SCAN_RADIUS + 0.5) return Double.NEGATIVE_INFINITY;
+            dot = to.normalize().dot(view);
+            if (dot <= LOOK_CONE) return Double.NEGATIVE_INFINITY;
+        }
+        return dot;
     }
 
     private static boolean reachable(AbstractClientPlayer player, IKFrame frame, BlockPos pos) {

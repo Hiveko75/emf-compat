@@ -139,6 +139,18 @@ public final class WallSqueeze {
         double dt = EntityStates.due(entry, now);
         if (dt < 0) return;
         State s = entry.value;
+        trackSpace(s, player);
+        s.player = player;
+        s.frame = frame;
+        s.dt = dt;
+        s.solvedAt = now;
+        s.spaces = SubLevels.around(player.level(), player.getBoundingBox().inflate(1));
+        s.turn = s.shift = 0f;
+        s.wallRight = s.wallLeft = NO_WALL;
+        fitWalls(s, player, enabled(player, uuid), now, dt);
+    }
+
+    private static void trackSpace(State s, AbstractClientPlayer player) {
         var anchor = strm.touchnmotion.interaction.Anchor.space(player);
         Vec3 localPosition = anchor.tickToLocal(player.position());
         if (s.lastPosition != null && (!anchor.same(s.lastSpace) || s.lastPosition.distanceToSqr(localPosition) > 4)) {
@@ -149,45 +161,15 @@ public final class WallSqueeze {
         }
         s.lastPosition = localPosition;
         s.lastSpace = anchor;
-        s.player = player;
-        s.frame = frame;
-        s.dt = dt;
-        s.solvedAt = now;
-        s.spaces = SubLevels.around(player.level(), player.getBoundingBox().inflate(1));
-        s.turn = s.shift = 0f;
-        s.wallRight = s.wallLeft = NO_WALL;
+    }
+
+    private static void fitWalls(State s, AbstractClientPlayer player, boolean on, long now, double dt) {
         String decided = "off";
-        boolean on = EMFCompatConfig.getBoolean(KEY_ENABLED, true) && EMFCompatCore.isCompatEnabled()
-                && !EMFCompatCore.isLocalPlayerInFirstPerson(uuid)
-                && !player.isPassenger() && !player.isSleeping() && !player.isFallFlying() && !player.isSwimming()
-                && (player.getPose() == Pose.STANDING || player.getPose() == Pose.CROUCHING)
-                && !strm.touchnmotion.compat.ParCoolActivity.fastRun(player)
-                // Leaning on a fence the body is drawn square to it whatever way the game has it facing: taken by
-                // the game's facing the fence is a wall brushed past, and the torso was turned from it.
-                && !FenceLean.squared(uuid) && !strm.touchnmotion.lookat.LookAt.turned(uuid)
-                // Turned in the gap, held arms - a carried chest, a gun - are dragged off with the torso.
-                && !strm.touchnmotion.compat.BodyClaims.arms(uuid);
         float squeezed = 0f, upRight = 0f, upLeft = 0f;
         boolean turned = false;
         boolean rightWall = false, leftWall = false;
         if (on) {
-            float partial = strm.touchnmotion.platform.Platform.partialTick(false);
-            Vec3 at = player.getPosition(partial);
-            double yaw = Math.toRadians(Mth.rotLerp(partial, player.yBodyRotO, player.yBodyRot));
-            // Minecraft yaw: 0 faces +z; forward (-sin, cos), the right of it (-cos, -sin).
-            Vec3 forward = new Vec3(-Math.sin(yaw), 0, Math.cos(yaw));
-            Vec3 right = new Vec3(-Math.cos(yaw), 0, -Math.sin(yaw));
-            // In the open no ray could hit; a craft's walls are not among the world's collisions, so near one they are sent.
-            boolean walls = strm.touchnmotion.interaction.DeckSpot.craft(s.spaces) != null || anythingNear(player, at);
-            // On a craft the world position is new every frame: the walls are looked for again when
-            // the player moves or turns on its deck, or a tenth of a second on.
-            var craft = strm.touchnmotion.interaction.DeckSpot.craft(s.spaces);
-            if (!walls) {
-                s.roomRight = s.roomLeft = LOOK;
-            } else if (craft == null || !s.roomAt.same(player, craft, now, ROOM_NANOS)) {
-                s.roomRight = room(player, at, forward, right, s.spaces);
-                s.roomLeft = room(player, at, forward, right.scale(-1), s.spaces);
-            }
+            measure(s, player, now);
             double roomRight = s.roomRight, roomLeft = s.roomLeft;
             rightWall = roomRight < NEED;
             leftWall = roomLeft < NEED;
@@ -220,6 +202,10 @@ public final class WallSqueeze {
         s.arms += (squeezed - s.arms) * Smoothing.follow(dt, SECONDS);
         s.rightClearance += ((rightWall ? squeezed : 0) - s.rightClearance) * Smoothing.follow(dt, SECONDS);
         s.leftClearance += ((leftWall ? squeezed : 0) - s.leftClearance) * Smoothing.follow(dt, SECONDS);
+        updateGrip(s, player, dt, turned, squeezed, upRight, upLeft, decided);
+    }
+
+    private static void updateGrip(State s, AbstractClientPlayer player, double dt, boolean turned, float squeezed, float upRight, float upLeft, String decided) {
         float grip = turned && player.onGround() && !player.isSprinting() ? squeezed : 0;
         s.hands += (grip - s.hands) * Smoothing.follow(dt, SECONDS);
         s.upRight += (upRight - s.upRight) * Smoothing.follow(dt, SECONDS);
@@ -228,6 +214,42 @@ public final class WallSqueeze {
             s.logged = decided;
             if (DebugLog.decisions()) LOGGER.info("[WallSqueeze] {} {}", player.getName().getString(), decided);
         }
+    }
+
+    private static boolean enabled(AbstractClientPlayer player, UUID uuid) {
+        return EMFCompatConfig.getBoolean(KEY_ENABLED, true) && EMFCompatCore.isCompatEnabled()
+                && !EMFCompatCore.isLocalPlayerInFirstPerson(uuid)
+                && canStand(player)
+                && (player.getPose() == Pose.STANDING || player.getPose() == Pose.CROUCHING)
+                && !strm.touchnmotion.compat.ParCoolActivity.fastRun(player)
+                // Leaning on a fence the body is drawn square to it whatever way the game has it facing: taken by
+                // the game's facing the fence is a wall brushed past, and the torso was turned from it.
+                && !FenceLean.squared(uuid) && !strm.touchnmotion.lookat.LookAt.turned(uuid)
+                // Turned in the gap, held arms - a carried chest, a gun - are dragged off with the torso.
+                && !strm.touchnmotion.compat.BodyClaims.arms(uuid);
+    }
+
+    private static void measure(State s, AbstractClientPlayer player, long now) {
+        float partial = strm.touchnmotion.platform.Platform.partialTick(false);
+        Vec3 at = player.getPosition(partial);
+        double yaw = Math.toRadians(Mth.rotLerp(partial, player.yBodyRotO, player.yBodyRot));
+        // Minecraft yaw: 0 faces +z; forward (-sin, cos), the right of it (-cos, -sin).
+        Vec3 forward = new Vec3(-Math.sin(yaw), 0, Math.cos(yaw));
+        Vec3 right = new Vec3(-Math.cos(yaw), 0, -Math.sin(yaw));
+        // In the open no ray could hit; a craft's walls are not among the world's collisions, so near one they are sent.
+        var craft = strm.touchnmotion.interaction.DeckSpot.craft(s.spaces);
+        // On a craft the world position is new every frame: the walls are looked for again when
+        // the player moves or turns on its deck, or a tenth of a second on.
+        if (craft == null && !anythingNear(player, at)) {
+            s.roomRight = s.roomLeft = LOOK;
+        } else if (craft == null || !s.roomAt.same(player, craft, now, ROOM_NANOS)) {
+            s.roomRight = room(player, at, forward, right, s.spaces);
+            s.roomLeft = room(player, at, forward, right.scale(-1), s.spaces);
+        }
+    }
+
+    private static boolean canStand(AbstractClientPlayer player) {
+        return !player.isPassenger() && !player.isSleeping() && !player.isFallFlying() && !player.isSwimming();
     }
 
     /**
@@ -372,32 +394,35 @@ public final class WallSqueeze {
             if (arm == null) continue;
             boolean busy = occupied(s, right) || ownership(uuid, right) > 0.01f;
             WallPoseMath.Contact contact = s.contacts[i];
-            if (update) {
-                Touch touch = !busy && s.hands > 0.001f ? touch(s, arm, right) : null;
-                s.touches[i] = touch;
-                contact.update(touch == null ? null : touch.aim, s.hands, s.dt);
-            }
+            if (update) updateTouch(s, i, arm, right, busy, contact);
             // A used/held hand belongs to that action immediately; clearance still turns the torso.
             if (!busy && contact.weight >= 0.001f) {
                 arm.xRot = IKMath.approachAngle(arm.xRot, contact.pitch, contact.weight);
                 arm.yRot = IKMath.approachAngle(arm.yRot, 0, contact.weight);
                 arm.zRot = IKMath.approachAngle(arm.zRot, contact.roll, contact.weight);
             }
-            if (update && EMFCompatConfig.getBoolean(KEY_TRACE, false)) {
-                Touch touch = s.touches[i];
-                float gap = Float.NaN;
-                if (touch != null) {
-                    Vector3f palm = new Quaternionf().rotationZYX(arm.zRot, arm.yRot, arm.xRot)
-                            .transform(new Vector3f(0, PALM, 0)).add(arm.x, arm.y, arm.z);
-                    gap = (float)(s.frame.jointWorld(palm).subtract(touch.face.position())
-                            .dot(touch.face.normal()) / PIXEL - ARM_HALF);
-                }
-                LOGGER.info("[WallContactTrace] {} arm={} valid={} weight={} pitch={} roll={} gap={} turn={} side={}",
-                        s.player.getName().getString(), right ? "R" : "L", touch != null,
-                        contact.weight, arm.xRot, arm.zRot, gap, s.turn, s.side);
-            }
+            if (update && EMFCompatConfig.getBoolean(KEY_TRACE, false)) traceContact(s, arm, right, contact, s.touches[i]);
         }
         s.aimedAt = s.solvedAt;
+    }
+
+    private static void updateTouch(State s, int i, ModelPart arm, boolean right, boolean busy, WallPoseMath.Contact contact) {
+        Touch touch = !busy && s.hands > 0.001f ? touch(s, arm, right) : null;
+        s.touches[i] = touch;
+        contact.update(touch == null ? null : touch.aim, s.hands, s.dt);
+    }
+
+    private static void traceContact(State s, ModelPart arm, boolean right, WallPoseMath.Contact contact, Touch touch) {
+        float gap = Float.NaN;
+        if (touch != null) {
+            Vector3f palm = new Quaternionf().rotationZYX(arm.zRot, arm.yRot, arm.xRot)
+                    .transform(new Vector3f(0, PALM, 0)).add(arm.x, arm.y, arm.z);
+            gap = (float)(s.frame.jointWorld(palm).subtract(touch.face.position())
+                    .dot(touch.face.normal()) / PIXEL - ARM_HALF);
+        }
+        LOGGER.info("[WallContactTrace] {} arm={} valid={} weight={} pitch={} roll={} gap={} turn={} side={}",
+                s.player.getName().getString(), right ? "R" : "L", touch != null,
+                contact.weight, arm.xRot, arm.zRot, gap, s.turn, s.side);
     }
 
     private record Touch(WallPoseMath.Aim aim, WallSurface.Hit face) {}

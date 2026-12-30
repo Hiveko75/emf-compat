@@ -71,7 +71,6 @@ import strm.touchnmotion.blockuse.vanilla.*;
 public final class BlockUse implements InteractionProvider {
     private static final Map<Block, BlockTarget[]> MATCHING = new IdentityHashMap<>();
 
-
     public static final BlockUse INSTANCE = new BlockUse();
     public static final String KEY_ENABLED = "blockuse.enabled";
 
@@ -145,7 +144,6 @@ public final class BlockUse implements InteractionProvider {
     private static final EntityStates<State> STATES = new EntityStates<>(State::new);
     /** A train's driver: this much forward to the levers, and no further round to them than this, radians. */
     private static final float DRIVER_PITCH = (float) Math.toRadians(8), DRIVER_YAW = (float) Math.toRadians(25);
-
 
     private BlockUse() {
     }
@@ -228,38 +226,8 @@ public final class BlockUse implements InteractionProvider {
         try {
             // On a seat the hands use what is in front of them as standing; the body stays seated.
             boolean seated = Seated.seated(player);
-            if (!Seated.steady(player) || player.isSleeping() || strm.touchnmotion.platform.Platform.inWater(player)
-                    || (player.getPose() != Pose.STANDING && player.getPose() != Pose.CROUCHING)) {
-                state.pos = null;
-                state.gesture = null;
-                context.decide("off:state");
-                return;
-            }
-            boolean swung = strm.touchnmotion.platform.Platform.swinging(player) && (!state.swinging || strm.touchnmotion.platform.Platform.swingTime(player) < state.swing);
-            state.swinging = strm.touchnmotion.platform.Platform.swinging(player);
-            state.swing = strm.touchnmotion.platform.Platform.swingTime(player);
-            Minecraft mc = Minecraft.getInstance();
-            if (swung || Inputs.useHeld(player) || Boolean.TRUE.equals(Inputs.menu(player)) || player == mc.player && strm.touchnmotion.platform.Platform.screen() != null) state.actedAt = now;
-            // The block held changed the way a hand changes it: the gesture.
-            if (state.pos != null) {
-                BlockState block = player.level().getBlockState(state.pos);
-                Object seen = state.target.matches(block) ? state.target.snapshot(player, player.level(), state.pos, block) : block;
-                // What changes in a block's own screen is the doing of whoever has it up, not of everyone looking on.
-                Boolean menu = state.target.menu() ? Inputs.menu(player) : null;
-                BlockPos menuPos = menu == null ? null : Inputs.menuPos(player);
-                boolean theirs = (menu == null || menu && (menuPos == null || menuPos.equals(state.pos))) && !othersDoing(player, state);
-                if (!seen.equals(state.last)) {
-                    BlockTarget.Gesture gesture = theirs && !(state.target.menu() && player != mc.player && Inputs.told(player))
-                            ? state.target.changed(state.pos, state.last, seen) : null;
-                    if (gesture != null) {
-                        state.gesture = gesture;
-                        state.gestureAt = now;
-                    }
-                    state.last = seen;
-                }
-            }
-            double t = state.gesture == null ? 1 : (now - state.gestureAt) / 1e9 / GESTURE_SECONDS;
-            if (t >= 1) state.gesture = null;
+            if (unavailable(context, state)) return;
+            double t = trackGesture(player, state, now);
 
             BlockTarget.Spot spot;
             float outwards;
@@ -275,25 +243,7 @@ public final class BlockUse implements InteractionProvider {
                 spot = state.gesture.spot();
                 outwards = outwards(state.gesture.motion(), t);
             } else {
-                boolean holding = heldBlock(player) != null;
-                boolean still = strm.touchnmotion.interaction.Anchor.speed(player) <= SLOW_BELOW || holding;
-                BlockPos oldPos = state.pos;
-                BlockTarget oldTarget = state.target;
-                Object oldSnapshot = state.last;
-                spot = still ? look(player, state, holding) : null;
-                if (spot != null && state.target != null && state.target.supportSurface(player.level().getBlockState(state.pos)) != null)
-                    state.tableUntil = now + 350_000_000L;
-                if (spot == null && still && oldPos != null && oldTarget != null && now < state.tableUntil) {
-                    BlockState oldBlock = player.level().getBlockState(oldPos);
-                    if (oldTarget.matches(oldBlock) && oldTarget.supportSurface(oldBlock) != null
-                            && SubLevels.toWorld(player.level(), oldPos, Vec3.atCenterOf(oldPos)).distanceTo(player.position()) < 2) {
-                        state.pos = oldPos;
-                        state.target = oldTarget;
-                        state.last = oldSnapshot;
-                        state.tableUnloading = true;
-                        spot = oldTarget.hover(player, oldPos, oldBlock, new BlockHitResult(Vec3.atCenterOf(oldPos), net.minecraft.core.Direction.UP, oldPos, false));
-                    }
-                }
+                spot = hoverSpot(player, state, now);
                 outwards = HOVER_OUT;
             }
             if (spot == null) {
@@ -302,97 +252,40 @@ public final class BlockUse implements InteractionProvider {
             }
             // Targets work in their block's own space; on a craft (a Sable sub-level) that is a
             // plot far off, drawn moved and turned: the hand goes to where it is drawn.
-            SubLevels.Space space = state.pos == null ? SubLevels.WORLD : SubLevels.at(player.level(), state.pos);
-            boolean table = state.target != null && state.pos != null && state.target.supportSurface(player.level().getBlockState(state.pos)) != null;
-            if (table) state.tableTarget = state.target;
+            SubLevels.Space space = targetSpace(player, state);
+            boolean table = rememberTable(player, state);
             if ((table || state.target instanceof Bellows) && state.gesture == null) outwards = .5f;
             spot = inWorld(space, spot);
 
             IKFrame frame = context.frame();
-            Vec3 point = spot.point().add(spot.out().scale(outwards / 16.0));
-            if (state.gesture != null && state.gesture.sweep() != null) {
-                // Across the spot, from half the sweep before it to half past it, eased at both ends.
-                double along = Ease.smooth(t) - 0.5;
-                point = point.add(space.directionToWorld(state.gesture.sweep()).scale(along));
-            }
+            Vec3 point = contactPoint(state, space, spot, outwards, t);
             Vector3f model = Body.model(frame, point);
-            float reachLimit = state.target instanceof HandCrank && player.onGround() && !seated
-                    ? GROUNDED_CRANK_REACH : MAX_REACH;
-            Object contactIdentity = state.pos == null ? null : new strm.touchnmotion.interaction.ContactTarget(
-                    space, state.pos, player.level().getBlockState(state.pos).getBlock());
+            float reachLimit = reachLimit(player, state, seated);
+            Object contactIdentity = identity(player, state, space);
             boolean right = hand(player, frame, state, space, point, model, reachLimit, contactIdentity);
             Vector3f shoulder = right ? RIGHT_SHOULDER : LEFT_SHOULDER;
-            IKResult ik = OneBoneIK.solveXY(frame, shoulder, point, ARM, 0f, 0f);
-            boolean retained = InteractionRuntime.holds(player.getUUID(), id(), Effector.arm(right), contactIdentity);
-            if (ik == null || !strm.touchnmotion.interaction.ContactReach.accepts(ik.reach(), reachLimit, retained)) {
-                context.decide("out-of-reach");
-                return;
-            }
+            IKResult ik = solveMain(context, shoulder, point, right, contactIdentity, reachLimit);
+            if (ik == null) return;
             float[] aim = {ik.x(), ik.y()};
-            // Crouching and the arm not long enough for something above the shoulder, the player
-            // stands up to it - and stays up while the hand is on it: stood up, it is in reach, and
-            // would crouch again. Below the shoulder standing only takes the hand further off.
-            Vec3 centre = state.target == null || state.pos == null ? null
-                    : state.target.swayCentre(player.level(), state.pos, player.level().getBlockState(state.pos));
-            if (centre != null) centre = space.toWorld(centre);
-            Vector3f postureTarget = centre == null ? model : Body.model(frame, centre.add(0, 7 / 16.0, 0));
-            state.overhead = postureTarget.y < shoulder.y;
-            state.groundReach = player.onGround() && !seated
-                    && state.target != null && state.target.reachPose()
-                    && (!state.crouching || (wheel(state) && centre != null
-                    ? Body.model(frame, centre).y : model.y) > shoulder.y + 4);
-            if (state.target != null && state.target.reachPose() && state.crouching && !seated) {
-                standUp = ReachEnvelope.upright(postureTarget.x - shoulder.x,
-                        postureTarget.y - shoulder.y, postureTarget.z - shoulder.z, ARM);
-            }
+            Vec3 centre = swayCentre(player, state, space);
+            Vector3f postureTarget = posture(context, state, centre, model, shoulder, seated);
+            standUp = upright(state, postureTarget, shoulder, seated);
             Effector effector = Effector.arm(right);
-            boolean fresh = !state.shown || right != state.right || InteractionRuntime.weight(player.getUUID(), effector, id()) < 1e-3f;
-            if (centre != null || fresh) {
-                state.grip.set(model);
-            } else {
-                state.grip.lerp(model, Smoothing.follow(context.dt(), held != null ? HELD_GRIP_SECONDS : GRIP_SECONDS));
-            }
-            state.right = right;
-            if (centre != null) sway(state, new Vector3f(model).sub(Body.model(frame, centre)));
-            if (state.target != null && state.target.balancesReach() && !seated && EMFCompatConfig.getBoolean(ButtonPress.KEY_STRETCH, true)) {
-                // Past the arm's length the whole body reaches, as for a lever.
-                Vector3f reachTarget = centre == null ? model : Body.model(frame, centre);
-                stretchTarget = ReachPose.weight(new Vector3f(reachTarget).sub(shoulder).length() / ARM) * (1f - standUp);
-                if (!state.groundReach) ReachPose.lean(reachTarget, stretchTarget, state.lean);
-                // The pack already folds the crouching torso: do not add another full floor reach.
-                if (state.crouching) state.lean[0] = Math.min(state.lean[0], (float) Math.toRadians(20));
-            }
-            BlockTarget.Spot support = held != null ? held.support()
- : state.target == null || state.pos == null ? null
-                    : state.target.supportHand(player, state.pos, player.level().getBlockState(state.pos));
-            if (support != null && held == null) support = inWorld(space, support);
+            boolean fresh = trackGrip(context, state, right, centre, model, held);
+            stretchTarget = balanceReach(state, frame, centre, model, shoulder, seated, standUp);
+            BlockTarget.Spot support = supportSpot(player, state, held, space);
             boolean supported = state.support;
             state.support = support != null;
             if (support != null) {
-                Vec3 otherPoint = support.point().add(support.out().scale((held != null ? 0f : table || state.target instanceof Bellows ? .5f : HOVER_OUT) / 16.0));
-                IKResult other = OneBoneIK.solveXY(frame, right ? LEFT_SHOULDER : RIGHT_SHOULDER, otherPoint, ARM, 0f, 0f);
-                boolean supportRetained = InteractionRuntime.holds(player.getUUID(), id(), Effector.arm(!right), contactIdentity);
-                if (other == null || !strm.touchnmotion.interaction.ContactReach.accepts(other.reach(), MAX_REACH, supportRetained)) {
+                Vec3 otherPoint = supportPoint(state, support, held, table);
+                IKResult other = solveSupport(context, right, otherPoint, contactIdentity);
+                if (other == null) {
                     // A second grip is optional: losing it must not discard the reachable main hand
                     // and restart both fades. It joins again when its own reach allows it.
                     state.support = false;
                     out.add(Candidate.single(id(), Category.USE, priority(state), 1f, TIMING, effector, aim));
                 } else {
-                    Vector3f otherModel = Body.model(frame, otherPoint);
-                    // As the main hand: straight onto a grip that goes round (a wheel), followed otherwise.
-                    if (centre != null || fresh || !supported) state.supportGrip.set(otherModel);
-                    else state.supportGrip.lerp(otherModel, Smoothing.follow(context.dt(), held != null ? HELD_GRIP_SECONDS : GRIP_SECONDS));
-                    if (state.target instanceof SteeringWheel) {
-                        state.lean[2] = WheelGeometry.steeringRoll(
-                                right ? state.grip.y : state.supportGrip.y,
-                                right ? state.supportGrip.y : state.grip.y);
-                    }
-                    if (held != null) {
-                        // A driver leans to the levers a little, and turns to them when they are off to one side.
-                        Vector3f levers = new Vector3f(state.grip).add(state.supportGrip).mul(.5f);
-                        state.lean[0] = DRIVER_PITCH;
-                        state.lean[1] = Mth.clamp((float) Math.atan2(-levers.x, -levers.z) * .5f, -DRIVER_YAW, DRIVER_YAW);
-                    }
+                    trackSupport(context, state, otherPoint, centre, fresh, supported, held);
                     Map<Effector, float[]> hands = new EnumMap<>(Effector.class);
                     hands.put(effector, aim);
                     hands.put(Effector.arm(!right), new float[]{other.x(), other.y()});
@@ -401,38 +294,271 @@ public final class BlockUse implements InteractionProvider {
             } else {
                 out.add(Candidate.single(id(), Category.USE, priority(state), 1f, TIMING, effector, aim));
             }
-            for (int i = out.size() - 1; i >= 0; i--) {
-                Candidate c = out.get(i);
-                if (!c.source().equals(id())) break;
-                // A crank held down swings at every repeat of the click: none of it shows. Otherwise the
-                // click is the hand's gesture, and its swing is drawn on that hand.
-                out.set(i, c.withTarget(contactIdentity).withSwing(state.target != null && state.target.quietsSwing()
-                        ? Candidate.Swing.QUIET : Candidate.Swing.HAND));
-            }
+            tagContacts(out, state, contactIdentity);
             shown = true;
             // The click swings the arm; the gesture is the swing.
-            context.claimArms();
-            context.decide((support != null && !state.support ? "main-only" : state.gesture == null ? "hover" : state.gesture.motion().name().toLowerCase())
-                    + (right ? "-R" : "-L"));
+            describeReach(context, state, support, right);
         } finally {
-            state.shown = shown;
-            boolean wasWheel = state.stanceTarget instanceof ValveHandle || state.stanceTarget instanceof SteeringWheel;
-            if ((wheel(state) || wasWheel) && (state.stanceTarget != state.target || !java.util.Objects.equals(state.stancePos, state.pos))) {
-                state.stance.angle = null;
-                state.stance.motionAt = 0;
-                state.stance.direction = 0;
-            }
-            state.stanceTarget = state.target;
-            state.stancePos = state.pos;
-            CrankStance.observe(state.stance, player, context.frame(),
-                    shown && state.target != null && state.pos != null
-                            ? state.target.stanceAngle(player.level(), state.pos) : null);
-            state.standUp = ReachEnvelope.follow(state.standUp, standUp, context.dt());
-            double dt = context.dt();
-            state.stretch += (stretchTarget - state.stretch)
-                    * (stretchTarget > state.stretch ? Smoothing.fadeIn(dt, ReachPose.SECONDS) : Smoothing.fadeOut(dt, ReachPose.SECONDS));
-            if (state.stretch < 1e-3f) state.stretch = 0f;
+            observeStance(context, state, shown);
+            easeReach(context, state, standUp, stretchTarget);
         }
+    }
+
+    private static boolean unavailable(InteractionContext context, State state) {
+        var player = context.player();
+        if (!Seated.steady(player) || player.isSleeping() || strm.touchnmotion.platform.Platform.inWater(player)
+                || (player.getPose() != Pose.STANDING && player.getPose() != Pose.CROUCHING)) {
+            state.pos = null;
+            state.gesture = null;
+            context.decide("off:state");
+            return true;
+        }
+        return false;
+    }
+
+    private static double trackGesture(AbstractClientPlayer player, State state, long now) {
+        boolean swung = strm.touchnmotion.platform.Platform.swinging(player) && (!state.swinging || strm.touchnmotion.platform.Platform.swingTime(player) < state.swing);
+        state.swinging = strm.touchnmotion.platform.Platform.swinging(player);
+        state.swing = strm.touchnmotion.platform.Platform.swingTime(player);
+        Minecraft mc = Minecraft.getInstance();
+        if (swung || Inputs.useHeld(player) || Boolean.TRUE.equals(Inputs.menu(player)) || player == mc.player && strm.touchnmotion.platform.Platform.screen() != null) state.actedAt = now;
+        // The block held changed the way a hand changes it: the gesture.
+        if (state.pos != null) detectChange(player, state, now, mc);
+        double t = state.gesture == null ? 1 : (now - state.gestureAt) / 1e9 / GESTURE_SECONDS;
+        if (t >= 1) state.gesture = null;
+        return t;
+    }
+
+    private static void detectChange(AbstractClientPlayer player, State state, long now, Minecraft mc) {
+        BlockState block = player.level().getBlockState(state.pos);
+        Object seen = state.target.matches(block) ? state.target.snapshot(player, player.level(), state.pos, block) : block;
+        // What changes in a block's own screen is the doing of whoever has it up, not of everyone looking on.
+        Boolean menu = state.target.menu() ? Inputs.menu(player) : null;
+        BlockPos menuPos = menu == null ? null : Inputs.menuPos(player);
+        boolean theirs = ownsInteraction(player, state, menu, menuPos);
+        if (!seen.equals(state.last)) {
+            BlockTarget.Gesture gesture = theirs && !(state.target.menu() && player != mc.player && Inputs.told(player))
+                    ? state.target.changed(state.pos, state.last, seen) : null;
+            if (gesture != null) {
+                state.gesture = gesture;
+                state.gestureAt = now;
+            }
+            state.last = seen;
+        }
+    }
+
+    private static boolean ownsInteraction(AbstractClientPlayer player, State state, Boolean menu, BlockPos menuPos) {
+        return (menu == null || menu && (menuPos == null || menuPos.equals(state.pos))) && !othersDoing(player, state);
+    }
+
+    private static BlockTarget.Spot hoverSpot(AbstractClientPlayer player, State state, long now) {
+        boolean holding = heldBlock(player) != null;
+        boolean still = strm.touchnmotion.interaction.Anchor.speed(player) <= SLOW_BELOW || holding;
+        BlockPos oldPos = state.pos;
+        BlockTarget oldTarget = state.target;
+        Object oldSnapshot = state.last;
+        BlockTarget.Spot spot = still ? look(player, state, holding) : null;
+        if (spot != null && state.target != null && state.target.supportSurface(player.level().getBlockState(state.pos)) != null)
+            state.tableUntil = now + 350_000_000L;
+        if (spot == null && still && oldPos != null && oldTarget != null && now < state.tableUntil) {
+            return unloadTable(player, state, oldPos, oldTarget, oldSnapshot);
+        }
+        return spot;
+    }
+
+    private static BlockTarget.Spot unloadTable(AbstractClientPlayer player, State state, BlockPos oldPos, BlockTarget oldTarget, Object oldSnapshot) {
+        BlockState oldBlock = player.level().getBlockState(oldPos);
+        if (oldTarget.matches(oldBlock) && oldTarget.supportSurface(oldBlock) != null
+                && SubLevels.toWorld(player.level(), oldPos, Vec3.atCenterOf(oldPos)).distanceTo(player.position()) < 2) {
+            state.pos = oldPos;
+            state.target = oldTarget;
+            state.last = oldSnapshot;
+            state.tableUnloading = true;
+            return oldTarget.hover(player, oldPos, oldBlock, new BlockHitResult(Vec3.atCenterOf(oldPos), net.minecraft.core.Direction.UP, oldPos, false));
+        }
+        return null;
+    }
+
+    private static SubLevels.Space targetSpace(AbstractClientPlayer player, State state) {
+        return state.pos == null ? SubLevels.WORLD : SubLevels.at(player.level(), state.pos);
+    }
+
+    private static boolean rememberTable(AbstractClientPlayer player, State state) {
+        boolean table = state.target != null && state.pos != null && state.target.supportSurface(player.level().getBlockState(state.pos)) != null;
+        if (table) state.tableTarget = state.target;
+        return table;
+    }
+
+    private static Vec3 contactPoint(State state, SubLevels.Space space, BlockTarget.Spot spot, float outwards, double t) {
+        Vec3 point = spot.point().add(spot.out().scale(outwards / 16.0));
+        if (state.gesture != null && state.gesture.sweep() != null) {
+            // Across the spot, from half the sweep before it to half past it, eased at both ends.
+            double along = Ease.smooth(t) - 0.5;
+            point = point.add(space.directionToWorld(state.gesture.sweep()).scale(along));
+        }
+        return point;
+    }
+
+    private static float reachLimit(AbstractClientPlayer player, State state, boolean seated) {
+        return state.target instanceof HandCrank && player.onGround() && !seated
+                ? GROUNDED_CRANK_REACH : MAX_REACH;
+    }
+
+    private static Object identity(AbstractClientPlayer player, State state, SubLevels.Space space) {
+        return state.pos == null ? null : new strm.touchnmotion.interaction.ContactTarget(
+                space, state.pos, player.level().getBlockState(state.pos).getBlock());
+    }
+
+    private IKResult solveMain(InteractionContext context, Vector3f shoulder, Vec3 point, boolean right, Object contactIdentity, float reachLimit) {
+        var player = context.player();
+        var frame = context.frame();
+        IKResult ik = OneBoneIK.solveXY(frame, shoulder, point, ARM, 0f, 0f);
+        boolean retained = InteractionRuntime.holds(player.getUUID(), id(), Effector.arm(right), contactIdentity);
+        if (ik == null || !strm.touchnmotion.interaction.ContactReach.accepts(ik.reach(), reachLimit, retained)) {
+            context.decide("out-of-reach");
+            return null;
+        }
+        return ik;
+    }
+
+    private static Vec3 swayCentre(AbstractClientPlayer player, State state, SubLevels.Space space) {
+        // Crouching and the arm not long enough for something above the shoulder, the player
+        // stands up to it - and stays up while the hand is on it: stood up, it is in reach, and
+        // would crouch again. Below the shoulder standing only takes the hand further off.
+        Vec3 centre = state.target == null || state.pos == null ? null
+                : state.target.swayCentre(player.level(), state.pos, player.level().getBlockState(state.pos));
+        if (centre != null) centre = space.toWorld(centre);
+        return centre;
+    }
+
+    private static Vector3f posture(InteractionContext context, State state, Vec3 centre, Vector3f model, Vector3f shoulder, boolean seated) {
+        var player = context.player();
+        var frame = context.frame();
+        Vector3f postureTarget = centre == null ? model : Body.model(frame, centre.add(0, 7 / 16.0, 0));
+        state.overhead = postureTarget.y < shoulder.y;
+        state.groundReach = player.onGround() && !seated
+                && state.target != null && state.target.reachPose()
+                && (!state.crouching || (wheel(state) && centre != null
+                ? Body.model(frame, centre).y : model.y) > shoulder.y + 4);
+        return postureTarget;
+    }
+
+    private static float upright(State state, Vector3f postureTarget, Vector3f shoulder, boolean seated) {
+        if (state.target != null && state.target.reachPose() && state.crouching && !seated) {
+            return ReachEnvelope.upright(postureTarget.x - shoulder.x,
+                    postureTarget.y - shoulder.y, postureTarget.z - shoulder.z, ARM);
+        }
+        return 0f;
+    }
+
+    private boolean trackGrip(InteractionContext context, State state, boolean right, Vec3 centre, Vector3f model, TrainControls.Grips held) {
+        var player = context.player();
+        var frame = context.frame();
+        var effector = Effector.arm(right);
+        boolean fresh = !state.shown || right != state.right || InteractionRuntime.weight(player.getUUID(), effector, id()) < 1e-3f;
+        if (centre != null || fresh) {
+            state.grip.set(model);
+        } else {
+            state.grip.lerp(model, Smoothing.follow(context.dt(), held != null ? HELD_GRIP_SECONDS : GRIP_SECONDS));
+        }
+        state.right = right;
+        if (centre != null) sway(state, new Vector3f(model).sub(Body.model(frame, centre)));
+        return fresh;
+    }
+
+    private static float balanceReach(State state, IKFrame frame, Vec3 centre, Vector3f model, Vector3f shoulder, boolean seated, float standUp) {
+        float stretchTarget = 0f;
+        if (state.target != null && state.target.balancesReach() && !seated && EMFCompatConfig.getBoolean(ButtonPress.KEY_STRETCH, true)) {
+            // Past the arm's length the whole body reaches, as for a lever.
+            Vector3f reachTarget = centre == null ? model : Body.model(frame, centre);
+            stretchTarget = ReachPose.weight(new Vector3f(reachTarget).sub(shoulder).length() / ARM) * (1f - standUp);
+            if (!state.groundReach) ReachPose.lean(reachTarget, stretchTarget, state.lean);
+            // The pack already folds the crouching torso: do not add another full floor reach.
+            if (state.crouching) state.lean[0] = Math.min(state.lean[0], (float) Math.toRadians(20));
+        }
+        return stretchTarget;
+    }
+
+    private static BlockTarget.Spot supportSpot(AbstractClientPlayer player, State state, TrainControls.Grips held, SubLevels.Space space) {
+                   BlockTarget.Spot support = held != null ? held.support()
+        : state.target == null || state.pos == null ? null
+                           : state.target.supportHand(player, state.pos, player.level().getBlockState(state.pos));
+                   if (support != null && held == null) support = inWorld(space, support);
+        return support;
+    }
+
+    private static Vec3 supportPoint(State state, BlockTarget.Spot support, TrainControls.Grips held, boolean table) {
+        return  support.point().add(support.out().scale((held != null ? 0f : table || state.target instanceof Bellows ? .5f : HOVER_OUT) / 16.0));
+    }
+
+    private IKResult solveSupport(InteractionContext context, boolean right, Vec3 otherPoint, Object contactIdentity) {
+        var player = context.player();
+        var frame = context.frame();
+        IKResult other = OneBoneIK.solveXY(frame, right ? LEFT_SHOULDER : RIGHT_SHOULDER, otherPoint, ARM, 0f, 0f);
+        boolean supportRetained = InteractionRuntime.holds(player.getUUID(), id(), Effector.arm(!right), contactIdentity);
+        if (other == null || !strm.touchnmotion.interaction.ContactReach.accepts(other.reach(), MAX_REACH, supportRetained)) return null;
+        return other;
+    }
+
+    private static void trackSupport(InteractionContext context, State state, Vec3 otherPoint, Vec3 centre, boolean fresh, boolean supported, TrainControls.Grips held) {
+        var frame = context.frame();
+        boolean right = state.right;
+        Vector3f otherModel = Body.model(frame, otherPoint);
+        // As the main hand: straight onto a grip that goes round (a wheel), followed otherwise.
+        if (centre != null || fresh || !supported) state.supportGrip.set(otherModel);
+        else state.supportGrip.lerp(otherModel, Smoothing.follow(context.dt(), held != null ? HELD_GRIP_SECONDS : GRIP_SECONDS));
+        if (state.target instanceof SteeringWheel) {
+            state.lean[2] = WheelGeometry.steeringRoll(
+                    right ? state.grip.y : state.supportGrip.y,
+                    right ? state.supportGrip.y : state.grip.y);
+        }
+        if (held != null) {
+            // A driver leans to the levers a little, and turns to them when they are off to one side.
+            Vector3f levers = new Vector3f(state.grip).add(state.supportGrip).mul(.5f);
+            state.lean[0] = DRIVER_PITCH;
+            state.lean[1] = Mth.clamp((float) Math.atan2(-levers.x, -levers.z) * .5f, -DRIVER_YAW, DRIVER_YAW);
+        }
+    }
+
+    private void tagContacts(List<Candidate> out, State state, Object contactIdentity) {
+        for (int i = out.size() - 1; i >= 0; i--) {
+            Candidate c = out.get(i);
+            if (!c.source().equals(id())) break;
+            // A crank held down swings at every repeat of the click: none of it shows. Otherwise the
+            // click is the hand's gesture, and its swing is drawn on that hand.
+            out.set(i, c.withTarget(contactIdentity).withSwing(state.target != null && state.target.quietsSwing()
+                    ? Candidate.Swing.QUIET : Candidate.Swing.HAND));
+        }
+    }
+
+    private static void describeReach(InteractionContext context, State state, BlockTarget.Spot support, boolean right) {
+        context.claimArms();
+        context.decide((support != null && !state.support ? "main-only" : state.gesture == null ? "hover" : state.gesture.motion().name().toLowerCase())
+                + (right ? "-R" : "-L"));
+    }
+
+    private static void observeStance(InteractionContext context, State state, boolean shown) {
+        var player = context.player();
+        state.shown = shown;
+        boolean wasWheel = state.stanceTarget instanceof ValveHandle || state.stanceTarget instanceof SteeringWheel;
+        if ((wheel(state) || wasWheel) && (state.stanceTarget != state.target || !java.util.Objects.equals(state.stancePos, state.pos))) {
+            state.stance.angle = null;
+            state.stance.motionAt = 0;
+            state.stance.direction = 0;
+        }
+        state.stanceTarget = state.target;
+        state.stancePos = state.pos;
+        CrankStance.observe(state.stance, player, context.frame(),
+                shown && state.target != null && state.pos != null
+                        ? state.target.stanceAngle(player.level(), state.pos) : null);
+    }
+
+    private static void easeReach(InteractionContext context, State state, float standUp, float stretchTarget) {
+        state.standUp = ReachEnvelope.follow(state.standUp, standUp, context.dt());
+        double dt = context.dt();
+        state.stretch += (stretchTarget - state.stretch)
+                * (stretchTarget > state.stretch ? Smoothing.fadeIn(dt, ReachPose.SECONDS) : Smoothing.fadeOut(dt, ReachPose.SECONDS));
+        if (state.stretch < 1e-3f) state.stretch = 0f;
     }
 
     /** How far out of the block the hand is, pixels, {@code t} 0..1 of the way through a gesture. */
@@ -485,18 +611,29 @@ public final class BlockUse implements InteractionProvider {
             BlockState kept = player.level().getBlockState(state.pos);
             if (state.target.matches(kept)) {
                 Vec3 local = state.target.swayCentre(player.level(), state.pos, kept);
-                var space = SubLevels.at(player.level(), state.pos);
-                Vec3 centre = local == null ? null : space.toWorld(local);
-                if (centre != null && local.distanceTo(space.tickToLocal(player.getEyePosition())) <= RANGE
-                        && centre.subtract(player.getEyePosition()).normalize().dot(player.getViewVector(1f)) > 0.9
-                        && Visibility.visible(player, state.pos, centre)) {
-                    return state.target.hover(player, state.pos, kept,
-                            new BlockHitResult(local, Direction.UP, state.pos, false));
-                }
+                if (withinView(player, state, local)) return state.target.hover(player, state.pos, kept,
+                        new BlockHitResult(local, Direction.UP, state.pos, false));
             }
         }
         // Our own player: the game's crosshair target, the block a click uses. Sable's sub-levels
         // (Aeronautics' craft) are in it, but not in a plain pick; others' is the pick.
+        HitResult hit = menuHit(player);
+        if (!(hit instanceof BlockHitResult blockHit) || hit.getType() != HitResult.Type.BLOCK) {
+            state.pos = null;
+            return null;
+        }
+        return selectSpot(player, state, blockHit);
+    }
+
+    private static boolean withinView(AbstractClientPlayer player, State state, Vec3 local) {
+        var space = SubLevels.at(player.level(), state.pos);
+        Vec3 centre = local == null ? null : space.toWorld(local);
+        return centre != null && local.distanceTo(space.tickToLocal(player.getEyePosition())) <= RANGE
+                && centre.subtract(player.getEyePosition()).normalize().dot(player.getViewVector(1f)) > 0.9
+                && Visibility.visible(player, state.pos, centre);
+    }
+
+    private static HitResult menuHit(AbstractClientPlayer player) {
         HitResult hit = Inputs.sight(player, RANGE, 1f);
         // At a block's own screen the hands are on that block, wherever the look has gone since.
         BlockPos menuPos = Inputs.menuPos(player);
@@ -506,10 +643,10 @@ public final class BlockUse implements InteractionProvider {
                     && SubLevels.toWorld(player.level(), menuPos, Vec3.atCenterOf(menuPos)).distanceTo(player.getEyePosition()) <= RANGE + 1)
                 hit = new BlockHitResult(Vec3.atCenterOf(menuPos), Direction.UP, menuPos, false);
         }
-        if (!(hit instanceof BlockHitResult blockHit) || hit.getType() != HitResult.Type.BLOCK) {
-            state.pos = null;
-            return null;
-        }
+        return hit;
+    }
+
+    private static BlockTarget.Spot selectSpot(AbstractClientPlayer player, State state, BlockHitResult blockHit) {
         BlockPos pos = blockHit.getBlockPos();
         BlockState block = player.level().getBlockState(pos);
         // The first target of the block's with somewhere for the hand to go; with none, the first
@@ -674,6 +811,12 @@ public final class BlockUse implements InteractionProvider {
             TableSupport.apply(state.table, parts, net.minecraft.client.Minecraft.getInstance().level.getPlayerByUUID(uuid) instanceof AbstractClientPlayer p ? p : null,
                     state.shown && !state.tableUnloading, state.right, state.grip, state.supportGrip, tableWeight);
         }
+        applyBellows(uuid, Function<String, parts, state);
+        applyLowReach(uuid, Function<String, parts, state);
+        applyOverheadReach(uuid, Function<String, parts, state);
+    }
+
+    private static void applyBellows(UUID uuid, Function<String, ModelPart> parts, State state) {
         if (state.target instanceof Bellows) {
             var player = net.minecraft.client.Minecraft.getInstance().level.getPlayerByUUID(uuid);
             if (player instanceof AbstractClientPlayer p) {
@@ -684,6 +827,9 @@ public final class BlockUse implements InteractionProvider {
                 if (!state.bellows.snapshot.isEmpty()) state.bellows.snapshot.put("compression", press);
             }
         }
+    }
+
+    private static void applyLowReach(UUID uuid, Function<String, ModelPart> parts, State state) {
         boolean lowFree = InteractionRuntime.weight(uuid, Effector.arm(!state.right)) <= 0.01f;
         float mainOwned = InteractionRuntime.weight(uuid, Effector.arm(state.right), INSTANCE.id());
         float otherOwned = InteractionRuntime.weight(uuid, Effector.arm(!state.right), INSTANCE.id());
@@ -695,6 +841,9 @@ public final class BlockUse implements InteractionProvider {
         state.lowReach.weightShift = CrankStance.apply(state.stance, parts, lowWeight);
         if (both) LowReach.apply(parts, state.right, state.grip, state.supportGrip, lowWeight, state.lowReach);
         else LowReach.apply(parts, state.right, state.grip, lowWeight, state.lowReach);
+    }
+
+    private static void applyOverheadReach(UUID uuid, Function<String, ModelPart> parts, State state) {
         long now = System.nanoTime();
         double dt = state.contactAt == 0 ? 0 : (now - state.contactAt) * 1e-9;
         state.contactAt = now;

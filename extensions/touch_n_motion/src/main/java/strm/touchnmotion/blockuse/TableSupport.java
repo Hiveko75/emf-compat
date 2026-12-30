@@ -84,13 +84,7 @@ public final class TableSupport {
         var rl = parts.apply("right_leg");
         var ll = parts.apply("left_leg");
         if (r == null || l == null || rl == null || ll == null) return;
-        boolean safe = player != null && Body.planted(player)
-                && (press > 0 || support.y > (right ? l : r).y + 1);
-        float dt = (float) s.clock.tick();
-        if (dt >= 0) {
-            s.motion.advance(dt, engaged && safe, owned > .98f && s.supportGap < .13f);
-            if (!safe) s.motion.load = 0;
-        }
+        advance(s, player, right ? l : r, engaged, support, owned, press);
         if (owned < .001f) { s.turn.identity(); s.snapshot.clear(); return; }
         // Tiny grounded transfer; the existing leg solver preserves both already grounded soles.
         Vector3f rBefore = Body.sole(rl), lBefore = Body.sole(ll);
@@ -107,6 +101,28 @@ public final class TableSupport {
             s.turn.set(SupportedContact.follow(s.turn, desired, fitDt));
             s.snapshot.put("correctionStepDegrees", Math.toDegrees(2 * Math.acos(Math.min(1, Math.abs(previous.dot(s.turn))))));
         }
+        rotate(s, parts, owned, waist);
+        s.snapshot.put("maxSoleDriftPixels", soleDrift);
+        s.snapshot.put("mainRight", right);
+        s.snapshot.put("engaged", engaged);
+        s.snapshot.put("load", s.motion.load);
+        s.snapshot.put("owned", owned);
+        s.snapshot.put("leanDegrees", Math.toDegrees(s.turn.angle()));
+        s.snapshot.put("rightTarget", new float[]{rt.x, rt.y, rt.z});
+        s.snapshot.put("leftTarget", new float[]{lt.x, lt.y, lt.z});
+    }
+
+    private static void advance(State s, AbstractClientPlayer player, ModelPart other, boolean engaged, Vector3f support, float owned, float press) {
+        boolean safe = player != null && Body.planted(player)
+                && (press > 0 || support.y > other.y + 1);
+        float dt = (float) s.clock.tick();
+        if (dt >= 0) {
+            s.motion.advance(dt, engaged && safe, owned > .98f && s.supportGap < .13f);
+            if (!safe) s.motion.load = 0;
+        }
+    }
+
+    private static void rotate(State s, Function<String, ModelPart> parts, float owned, Vector3f waist) {
         var q = new Quaternionf().slerp(s.turn, owned);
         for (String name : new String[]{"body", "head", "hat", "right_arm", "left_arm"}) {
             var p = parts.apply(name);
@@ -119,14 +135,6 @@ public final class TableSupport {
             }
         }
         if (s.obstacleMin != null && s.obstacleMax != null) clearHead(s, parts, owned);
-        s.snapshot.put("maxSoleDriftPixels", soleDrift);
-        s.snapshot.put("mainRight", right);
-        s.snapshot.put("engaged", engaged);
-        s.snapshot.put("load", s.motion.load);
-        s.snapshot.put("owned", owned);
-        s.snapshot.put("leanDegrees", Math.toDegrees(s.turn.angle()));
-        s.snapshot.put("rightTarget", new float[]{rt.x, rt.y, rt.z});
-        s.snapshot.put("leftTarget", new float[]{lt.x, lt.y, lt.z});
     }
     private static void clearHead(State s, Function<String, ModelPart> parts, float owned) {
         var head = parts.apply("head");

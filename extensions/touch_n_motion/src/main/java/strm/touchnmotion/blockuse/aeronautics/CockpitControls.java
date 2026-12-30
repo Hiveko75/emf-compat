@@ -121,152 +121,25 @@ public final class CockpitControls implements InteractionProvider {
         state.snapshot.put("shown", false);
         Vector3f wantedLean = new Vector3f();
         try {
-            if (!Seated.seated(player) || player.isSleeping() || strm.touchnmotion.platform.Platform.inWater(player)) {
-                state.seat = null;
-                state.wheel = null;
-                state.controlHand.clear();
-                context.decide("off:seat");
-                return;
-            }
-            UUID seat = player.getVehicle().getUUID();
-            if (!seat.equals(state.seat)) {
-                state.seat = seat;
-                state.controlHand.clear();
-                state.seatSince = player.tickCount;
-                state.seatClock.reset();
-                state.seatHeight = Double.NaN;
-                state.wheel = null;
-                state.motion.away = state.motion.moving = -1;
-                state.motion.progress = 1;
-                Arrays.fill(state.controlPos, null);
-                Arrays.fill(state.rim, null);
-                Arrays.fill(state.control, null);
-                state.keys.reset();
-                state.pelvisLocal = null;
-                state.craft = null;
-                state.contact.identity();
-                state.contactClock.restart();
-                state.transport = new strm.touchnmotion.transport.TransportMotion();
-            }
-            // Our own sight as it is now: the game's hit follows the view eased between two ticks, and its
-            // first frames after a sudden turn sweep across the other side - a lever there took the wrong hand.
-            var sight = player == net.minecraft.client.Minecraft.getInstance().player ? player.pick(3, 1, false)
-                    : strm.touchnmotion.net.Inputs.sight(player, 3, 1);
-            BlockHitResult hit = sight instanceof BlockHitResult b && b.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK ? b : null;
-            boolean told = strm.touchnmotion.net.Inputs.told(player);
-            BlockPos wheel = player == net.minecraft.client.Minecraft.getInstance().player ? ownWheel(player)
-                    : told ? strm.touchnmotion.net.Inputs.details(player).cockpitWheel()
-                    : hit != null && WHEEL.matches(player.level().getBlockState(hit.getBlockPos())) ? hit.getBlockPos() : state.wheel;
-            if (told && wheel == null) state.wheel = null;
-            if (wheel != null && WHEEL.matches(player.level().getBlockState(wheel)) && !wheel.equals(state.wheel)) {
-                state.wheel = wheel.immutable();
-                Arrays.fill(state.rim, null);
-                state.motion.away = state.motion.moving = -1;
-                state.motion.progress = 1;
-                var wheelSpace = SubLevels.at(player.level(), state.wheel);
-                Vec3 forward = WHEEL.swayCentre(player.level(), state.wheel, player.level().getBlockState(state.wheel))
-                        .subtract(wheelSpace.toLocal(seatWorld(player)));
-                state.right = new Vec3(-forward.z, 0, forward.x).normalize();
-                state.controlHand.clear();
-            }
-            if (state.wheel == null || !WHEEL.matches(player.level().getBlockState(state.wheel))) {
-                state.wheel = null;
-                context.decide("none:wheel");
-                return;
-            }
-            var mount = player.level().getBlockState(state.wheel);
-            Vec3 centre = SubLevels.toWorld(player.level(), state.wheel, WHEEL.swayCentre(player.level(), state.wheel, mount));
-            if (centre.distanceTo(seatWorld(player)) > 3.0) {
-                state.wheel = null;
-                context.decide("off:wheel-range");
-                return;
-            }
+            if (!prepareSeat(context, state)) return;
+            BlockHitResult hit = selectWheel(player, state);
+
+            Vec3 centre = wheelCentre(context, state);
+            if (centre == null) return;
             // A control being worked first; else one aimed at that is reached for before it is held.
-            BlockPos requested = null;
-            CockpitControl control = null;
-            for (CockpitControl each : CONTROLS) {
-                requested = each.held(player);
-                if (requested != null) { control = each; break; }
-            }
-            state.held = requested != null;
-            if (requested == null && hit != null) {
-                var aimed = player.level().getBlockState(hit.getBlockPos());
-                for (CockpitControl each : CONTROLS) {
-                    if (each.reachedWhenAimed() && each.matches(aimed)) { requested = hit.getBlockPos(); control = each; break; }
-                }
-            }
-            if (requested == null) state.controlHand.clear();
-            state.keys.advance(control == null ? -1 : control.key(player), context.dt());
-            Vec3 knob = requested == null ? null : control.spot(player.level(), requested, player.level().getBlockState(requested), -1, true);
-            if (knob != null) knob = SubLevels.toWorld(player.level(), requested, knob);
-            int request = -1;
-            if (knob != null && knob.distanceTo(centre) < 2.5 && (state.held || Visibility.visible(player, requested, knob))) {
-                Vector3f model = Body.model(context.frame(), knob);
-                var wheelSpace = SubLevels.at(player.level(), state.wheel);
-                double lateral = wheelSpace.toLocal(knob).subtract(wheelSpace.toLocal(seatWorld(player))).dot(state.right);
-                request = state.held ? state.controlHand.choose(requested, lateral) : lateral >= 0 ? 0 : 1;
-                // An active control survives a transient reach/visibility change as the deck tilts.
-                if (!state.held && new Vector3f(model).sub(SHOULDERS[request]).length() > 22) request = -1;
-                if (request >= 0 && (state.motion.working() < 0 || state.motion.working() != request
-                        || state.motion.moving < 0)) {
-                    if (state.motion.mix(request) == 0) { state.lever[request].set(model); state.controlLocal[request] = null; }
-                    state.controlPos[request] = requested.immutable();
-                    state.control[request] = control;
-                }
-            }
+            CockpitControl control = selectControl(context, state, hit, centre);
+            int request = state.request;
             float[] look = HeadLook.against(context.frame(), player);
             state.headYaw += IKMath.wrap(look[0] - state.headYaw) * Smoothing.follow(context.dt(), .12);
             state.headPitch += IKMath.wrap(look[1] - state.headPitch) * Smoothing.follow(context.dt(), .12);
-            state.request = request;
+
             // Refresh the wheel every solve, including while the other hand operates a side control.
             // A stored block-space point follows the craft, but not rotation of the wheel itself.
-            boolean rightMain = Body.right(player, true);
-            state.rim[rightMain ? 0 : 1] = WHEEL.hover(player, state.wheel, mount, hit);
-            state.rim[rightMain ? 1 : 0] = WHEEL.supportHand(player, state.wheel, mount);
-            if (state.rim[0] == null || state.rim[1] == null) { context.decide("none:rim"); return; }
-            state.motion.advance(request, (float) context.dt());
-            var space = SubLevels.at(player.level(), state.wheel);
-            if (state.craft == null || !space.same(state.craft)) {
-                state.craft = space;
-                state.reference = space.toLocal(seatWorld(player));
-                state.transport = new strm.touchnmotion.transport.TransportMotion();
-                state.pelvisLocal = null;
-            }
-            state.craft = space;
-            var worldReference = space.tickToWorld(state.reference);
-            state.transport.sample(player.tickCount, new org.joml.Vector3d(worldReference.x, worldReference.y, worldReference.z));
-            var a = state.transport.acceleration;
-            Vector3f reaction = SeatedBody.sway(context.frame(), a);
-            if (state.transport.warped) { reaction.zero(); state.pelvisLocal = null; }
-            state.inertia.lerp(reaction, Smoothing.follow(context.dt(), .2));
-            wantedLean.add(state.inertia);
+            if (!prepareRim(context, state, hit, request)) return;
+            var space = trackCraft(context, state, wantedLean);
             Map<Effector, float[]> aims = new EnumMap<>(Effector.class);
             for (int hand = 0; hand < 2; hand++) {
-                Vec3 rim = SubLevels.toWorld(player.level(), state.wheel, state.rim[hand].point());
-                Vector3f target = Body.model(context.frame(), rim);
-                float mix = state.motion.mix(hand);
-                if (mix > 0 && state.controlPos[hand] != null) {
-                    BlockPos at = state.controlPos[hand];
-                    Vec3 local = state.control[hand].spot(player.level(), at, player.level().getBlockState(at), state.keys.key, hand == 0);
-                    if (local != null) {
-                        // Smooth key/knob motion in the block's own space, never behind a moving craft.
-                        state.controlLocal[hand] = state.controlLocal[hand] == null ? local : state.controlLocal[hand].lerp(local, Smoothing.follow(context.dt(), .06));
-                        state.lever[hand].set(Body.model(context.frame(), SubLevels.toWorld(player.level(), at, state.controlLocal[hand])));
-                    }
-                    target.lerp(state.lever[hand], mix);
-                    state.control[hand].lean(wantedLean, hand, mix, state.keys.effort);
-                }
-                // Prepare the torso against the destination path before the hand finishes its arc.
-                // Fitting only the shortened transfer arc defers all reach until the final frame.
-                state.reachGrips[hand].set(target);
-                state.reachLocal[hand] = space.toLocal(context.frame().jointWorld(target));
-                target.y -= state.motion.lift(hand);
-                // A rigid FA arm transfers on an arc, rather than cutting through its shoulder.
-                if (mix > .001f && mix < .999f) {
-                    Vector3f direction = new Vector3f(target).sub(state.shoulders[hand]);
-                    if (direction.lengthSquared() > 1e-5f) target.set(direction.normalize(11)).add(state.shoulders[hand]);
-                }
-                state.grips[hand].set(target);
+                Vector3f target = gripTarget(context, state, space, wantedLean, hand);
                 Vec3 point = context.frame().jointWorld(target);
                 state.gripLocal[hand] = space.toLocal(point);
                 var aim = OneBoneIK.solveXY(context.frame(), SHOULDERS[hand], point, Skeleton.ARM_TO_FINGERTIPS, 0, 0);
@@ -281,18 +154,208 @@ public final class CockpitControls implements InteractionProvider {
             context.decide(request < 0 ? "wheel" : control.name() + (request == 0 ? "-R" : "-L"));
         } finally {
             state.lean.lerp(wantedLean, Smoothing.follow(context.dt(), .18));
-            if (DebugLog.trace()
-                    && state.tracePace.due(100_000_000L)) {
-                org.slf4j.LoggerFactory.getLogger("EMFCompatCockpit").info(
-                        "[CockpitTrace] seated={} shown={} moving={} away={} returning={} progress={} rightMix={} leftMix={} rightWeight={} leftWeight={} throttleHeld={} request={} rimRight={} rimLeft={} typing={} key={} effort={} rightTarget={} leftTarget={}",
-                        Seated.seated(player), state.shown, state.motion.moving, state.motion.away, state.motion.returning,
-                        state.motion.progress, state.motion.mix(0), state.motion.mix(1),
-                        InteractionRuntime.weight(player.getUUID(), Effector.RIGHT_ARM, id()),
-                        InteractionRuntime.weight(player.getUUID(), Effector.LEFT_ARM, id()), state.held, state.request,
-                        state.rim[0] == null || state.wheel == null ? -1 : state.rim[0].point().distanceTo(WHEEL.swayCentre(player.level(), state.wheel, player.level().getBlockState(state.wheel))),
-                        state.rim[1] == null || state.wheel == null ? -1 : state.rim[1].point().distanceTo(WHEEL.swayCentre(player.level(), state.wheel, player.level().getBlockState(state.wheel))),
-                        state.request >= 0 && state.control[state.request] instanceof TypewriterControl, state.keys.key, state.keys.effort, state.grips[0], state.grips[1]);
+            traceControls(player, state);
+        }
+    }
+
+    private static boolean prepareSeat(InteractionContext context, State state) {
+        var player = context.player();
+        if (!Seated.seated(player) || player.isSleeping() || strm.touchnmotion.platform.Platform.inWater(player)) {
+            state.seat = null;
+            state.wheel = null;
+            state.controlHand.clear();
+            context.decide("off:seat");
+            return false;
+        }
+        UUID seat = player.getVehicle().getUUID();
+        if (!seat.equals(state.seat)) {
+            state.seat = seat;
+            state.controlHand.clear();
+            state.seatSince = player.tickCount;
+            state.seatClock.reset();
+            state.seatHeight = Double.NaN;
+            state.wheel = null;
+            state.motion.away = state.motion.moving = -1;
+            state.motion.progress = 1;
+            Arrays.fill(state.controlPos, null);
+            Arrays.fill(state.rim, null);
+            Arrays.fill(state.control, null);
+            state.keys.reset();
+            state.pelvisLocal = null;
+            state.craft = null;
+            state.contact.identity();
+            state.contactClock.restart();
+            state.transport = new strm.touchnmotion.transport.TransportMotion();
+        }
+        return true;
+    }
+
+    private static BlockHitResult selectWheel(AbstractClientPlayer player, State state) {
+        // Our own sight as it is now: the game's hit follows the view eased between two ticks, and its
+        // first frames after a sudden turn sweep across the other side - a lever there took the wrong hand.
+        var sight = player == net.minecraft.client.Minecraft.getInstance().player ? player.pick(3, 1, false)
+                : strm.touchnmotion.net.Inputs.sight(player, 3, 1);
+        BlockHitResult hit = sight instanceof BlockHitResult b && b.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK ? b : null;
+        boolean told = strm.touchnmotion.net.Inputs.told(player);
+        BlockPos wheel = player == net.minecraft.client.Minecraft.getInstance().player ? ownWheel(player)
+                : told ? strm.touchnmotion.net.Inputs.details(player).cockpitWheel()
+                : hit != null && WHEEL.matches(player.level().getBlockState(hit.getBlockPos())) ? hit.getBlockPos() : state.wheel;
+        if (told && wheel == null) state.wheel = null;
+        trackWheel(player, state, wheel);
+        return hit;
+    }
+
+    private static void trackWheel(AbstractClientPlayer player, State state, BlockPos wheel) {
+        if (wheel != null && WHEEL.matches(player.level().getBlockState(wheel)) && !wheel.equals(state.wheel)) {
+            state.wheel = wheel.immutable();
+            Arrays.fill(state.rim, null);
+            state.motion.away = state.motion.moving = -1;
+            state.motion.progress = 1;
+            var wheelSpace = SubLevels.at(player.level(), state.wheel);
+            Vec3 forward = WHEEL.swayCentre(player.level(), state.wheel, player.level().getBlockState(state.wheel))
+                    .subtract(wheelSpace.toLocal(seatWorld(player)));
+            state.right = new Vec3(-forward.z, 0, forward.x).normalize();
+            state.controlHand.clear();
+        }
+    }
+
+    private static Vec3 wheelCentre(InteractionContext context, State state) {
+        var player = context.player();
+        if (state.wheel == null || !WHEEL.matches(player.level().getBlockState(state.wheel))) {
+            state.wheel = null;
+            context.decide("none:wheel");
+            return null;
+        }
+        var mount = player.level().getBlockState(state.wheel);
+        Vec3 centre = SubLevels.toWorld(player.level(), state.wheel, WHEEL.swayCentre(player.level(), state.wheel, mount));
+        if (centre.distanceTo(seatWorld(player)) > 3.0) {
+            state.wheel = null;
+            context.decide("off:wheel-range");
+            return null;
+        }
+        return centre;
+    }
+
+    private static CockpitControl selectControl(InteractionContext context, State state, BlockHitResult hit, Vec3 centre) {
+        var player = context.player();
+        BlockPos requested = null;
+        CockpitControl control = null;
+        for (CockpitControl each : CONTROLS) {
+            requested = each.held(player);
+            if (requested != null) { control = each; break; }
+        }
+        state.held = requested != null;
+        if (requested == null && hit != null) {
+            var aimed = player.level().getBlockState(hit.getBlockPos());
+            for (CockpitControl each : CONTROLS) {
+                if (each.reachedWhenAimed() && each.matches(aimed)) { requested = hit.getBlockPos(); control = each; break; }
             }
+        }
+        if (requested == null) state.controlHand.clear();
+        state.keys.advance(control == null ? -1 : control.key(player), context.dt());
+        updateRequest(context, state, centre, requested, control);
+        return control;
+    }
+
+    private static void updateRequest(InteractionContext context, State state, Vec3 centre, BlockPos requested, CockpitControl control) {
+        var player = context.player();
+        Vec3 knob = requested == null ? null : control.spot(player.level(), requested, player.level().getBlockState(requested), -1, true);
+        if (knob != null) knob = SubLevels.toWorld(player.level(), requested, knob);
+        int request = -1;
+        if (knob != null && knob.distanceTo(centre) < 2.5 && (state.held || Visibility.visible(player, requested, knob))) {
+            Vector3f model = Body.model(context.frame(), knob);
+            var wheelSpace = SubLevels.at(player.level(), state.wheel);
+            double lateral = wheelSpace.toLocal(knob).subtract(wheelSpace.toLocal(seatWorld(player))).dot(state.right);
+            request = state.held ? state.controlHand.choose(requested, lateral) : lateral >= 0 ? 0 : 1;
+            // An active control survives a transient reach/visibility change as the deck tilts.
+            if (!state.held && new Vector3f(model).sub(SHOULDERS[request]).length() > 22) request = -1;
+            rememberControl(state, request, model, requested, control);
+        }
+        state.request = request;
+    }
+
+    private static void rememberControl(State state, int request, Vector3f model, BlockPos requested, CockpitControl control) {
+        if (request >= 0 && (state.motion.working() < 0 || state.motion.working() != request
+                || state.motion.moving < 0)) {
+            if (state.motion.mix(request) == 0) { state.lever[request].set(model); state.controlLocal[request] = null; }
+            state.controlPos[request] = requested.immutable();
+            state.control[request] = control;
+        }
+    }
+
+    private static boolean prepareRim(InteractionContext context, State state, BlockHitResult hit, int request) {
+        var player = context.player();
+        var mount = player.level().getBlockState(state.wheel);
+        boolean rightMain = Body.right(player, true);
+        state.rim[rightMain ? 0 : 1] = WHEEL.hover(player, state.wheel, mount, hit);
+        state.rim[rightMain ? 1 : 0] = WHEEL.supportHand(player, state.wheel, mount);
+        if (state.rim[0] == null || state.rim[1] == null) { context.decide("none:rim"); return false; }
+        state.motion.advance(request, (float) context.dt());
+        return true;
+    }
+
+    private static SubLevels.Space trackCraft(InteractionContext context, State state, Vector3f wantedLean) {
+        var player = context.player();
+        var space = SubLevels.at(player.level(), state.wheel);
+        if (state.craft == null || !space.same(state.craft)) {
+            state.craft = space;
+            state.reference = space.toLocal(seatWorld(player));
+            state.transport = new strm.touchnmotion.transport.TransportMotion();
+            state.pelvisLocal = null;
+        }
+        state.craft = space;
+        var worldReference = space.tickToWorld(state.reference);
+        state.transport.sample(player.tickCount, new org.joml.Vector3d(worldReference.x, worldReference.y, worldReference.z));
+        var a = state.transport.acceleration;
+        Vector3f reaction = SeatedBody.sway(context.frame(), a);
+        if (state.transport.warped) { reaction.zero(); state.pelvisLocal = null; }
+        state.inertia.lerp(reaction, Smoothing.follow(context.dt(), .2));
+        wantedLean.add(state.inertia);
+        return space;
+    }
+
+    private static Vector3f gripTarget(InteractionContext context, State state, SubLevels.Space space, Vector3f wantedLean, int hand) {
+        var player = context.player();
+        Vec3 rim = SubLevels.toWorld(player.level(), state.wheel, state.rim[hand].point());
+        Vector3f target = Body.model(context.frame(), rim);
+        float mix = state.motion.mix(hand);
+        if (mix > 0 && state.controlPos[hand] != null) {
+            BlockPos at = state.controlPos[hand];
+            Vec3 local = state.control[hand].spot(player.level(), at, player.level().getBlockState(at), state.keys.key, hand == 0);
+            if (local != null) {
+                // Smooth key/knob motion in the block's own space, never behind a moving craft.
+                state.controlLocal[hand] = state.controlLocal[hand] == null ? local : state.controlLocal[hand].lerp(local, Smoothing.follow(context.dt(), .06));
+                state.lever[hand].set(Body.model(context.frame(), SubLevels.toWorld(player.level(), at, state.controlLocal[hand])));
+            }
+            target.lerp(state.lever[hand], mix);
+            state.control[hand].lean(wantedLean, hand, mix, state.keys.effort);
+        }
+        // Prepare the torso against the destination path before the hand finishes its arc.
+        // Fitting only the shortened transfer arc defers all reach until the final frame.
+        state.reachGrips[hand].set(target);
+        state.reachLocal[hand] = space.toLocal(context.frame().jointWorld(target));
+        target.y -= state.motion.lift(hand);
+        // A rigid FA arm transfers on an arc, rather than cutting through its shoulder.
+        if (mix > .001f && mix < .999f) {
+            Vector3f direction = new Vector3f(target).sub(state.shoulders[hand]);
+            if (direction.lengthSquared() > 1e-5f) target.set(direction.normalize(11)).add(state.shoulders[hand]);
+        }
+        state.grips[hand].set(target);
+        return target;
+    }
+
+    private void traceControls(AbstractClientPlayer player, State state) {
+        if (DebugLog.trace()
+                && state.tracePace.due(100_000_000L)) {
+            org.slf4j.LoggerFactory.getLogger("EMFCompatCockpit").info(
+                    "[CockpitTrace] seated={} shown={} moving={} away={} returning={} progress={} rightMix={} leftMix={} rightWeight={} leftWeight={} throttleHeld={} request={} rimRight={} rimLeft={} typing={} key={} effort={} rightTarget={} leftTarget={}",
+                    Seated.seated(player), state.shown, state.motion.moving, state.motion.away, state.motion.returning,
+                    state.motion.progress, state.motion.mix(0), state.motion.mix(1),
+                    InteractionRuntime.weight(player.getUUID(), Effector.RIGHT_ARM, id()),
+                    InteractionRuntime.weight(player.getUUID(), Effector.LEFT_ARM, id()), state.held, state.request,
+                    state.rim[0] == null || state.wheel == null ? -1 : state.rim[0].point().distanceTo(WHEEL.swayCentre(player.level(), state.wheel, player.level().getBlockState(state.wheel))),
+                    state.rim[1] == null || state.wheel == null ? -1 : state.rim[1].point().distanceTo(WHEEL.swayCentre(player.level(), state.wheel, player.level().getBlockState(state.wheel))),
+                    state.request >= 0 && state.control[state.request] instanceof TypewriterControl, state.keys.key, state.keys.effort, state.grips[0], state.grips[1]);
         }
     }
 
@@ -355,45 +418,8 @@ public final class CockpitControls implements InteractionProvider {
         ModelPart sourceBody = parts.apply("body");
         Vector3f sourceRotation = sourceBody == null ? new Vector3f() : new Vector3f(sourceBody.xRot, sourceBody.yRot, sourceBody.zRot);
         if (state.frame != null && state.craft != null) {
-            // Preserve the pack's mounting offset relative to the actual seat entity, not a fixed world point.
-            // Native chairs supply their own passenger heights; the same anchor follows a moving sub-level.
-            Vec3 nativeSeat = state.player.getVehicle().getPosition(1);
-            var seatSpace = SubLevels.at(state.player.level(), BlockPos.containing(nativeSeat));
-            // A seat entity already lives in the sub-level plot: do not round-trip its position
-            // through independently interpolated render transforms to choose its support block.
-            Vec3 seat = seatSpace.same(state.craft) ? nativeSeat : state.craft.toLocal(seatSpace.toWorld(nativeSeat));
-            seatSurface(state, seat);
-            // Finish the native mounting transition, then keep its horizontal mounting offset.
-            // A tall chair must support the thigh volume, not bury the captured hip in its cushion.
-            if (state.pelvisLocal == null || state.player.tickCount - state.seatSince < 12)
-                state.pelvisLocal = state.craft.toLocal(state.frame.jointWorld(waist)).subtract(seat);
-            Vec3 hip = seat.add(state.pelvisLocal);
-            if (!Double.isNaN(state.seatTop)) {
-                double height = state.seatTop + 2.25 / 16;
-                if (Double.isNaN(state.seatHeight)) state.seatHeight = height;
-                // The first frame of a seat is taken as a twentieth of a second, so the height starts towards its place at once.
-                boolean first = state.seatClock.fresh();
-                double dt = state.seatClock.tick();
-                if (dt >= 0) {
-                    if (first) dt = .05;
-                    state.seatHeight += (height - state.seatHeight) * Smoothing.follow(dt, .12);
-                }
-                hip = new Vec3(hip.x, state.seatHeight, hip.z);
-            }
-            Vector3f anchor = Body.model(state.frame, state.craft.toWorld(hip));
-            // Smooth only a change of seat height in deck coordinates. Render-frame compensation
-            // must follow the actual moving seat immediately, otherwise the thighs lag through it.
-            Vector3f delta = new Vector3f(anchor).sub(waist);
-            float lateral = (float) Math.hypot(delta.x, delta.z);
-            if (lateral > 1.5f) { delta.x *= 1.5f / lateral; delta.z *= 1.5f / lateral; }
-            delta.y = Math.max(-8, Math.min(8, delta.y));
-            seatDelta.set(delta);
-            state.seatGap = new Vector3f(anchor).sub(new Vector3f(waist).add(new Vector3f(delta).mul(weight))).length() / 16;
-            for (String name : new String[]{"body", "head", "hat", "right_arm", "left_arm", "right_leg", "left_leg"}) {
-                var part = parts.apply(name);
-                if (part != null) part.setPos(part.x + delta.x * weight, part.y + delta.y * weight, part.z + delta.z * weight);
-            }
-            waist.add(delta.mul(weight));
+            Vec3 hip = seatHip(state, waist);
+            alignWaist(state, Function<String, parts, waist, hip, seatDelta, weight);
             // FA+Player has rigid legs: lowering the whole thigh to plant a foot drives it through the chair.
             // Keep a seated thigh above the cushion until an articulated lower leg can reach a footrest.
             if (!Double.isNaN(state.seatTop)) for (ModelPart leg : new ModelPart[]{r, l}) {
@@ -401,6 +427,63 @@ public final class CockpitControls implements InteractionProvider {
                 leg.zRot *= 1 - weight;
             }
         }
+        leanBody(state, Function<String, parts, waist, weight);
+        fitControls(state, Function<String, parts, waist);
+        SeatedBody.turnUpperBody(parts, state.contact, waist);
+        // The hat is left as the pack has it here, as it always was at a craft's wheel.
+        if (InteractionRuntime.aim(uuid, Effector.HEAD) == null)
+            SeatedBody.turnHead(parts.apply("head"), null, state.headYaw, state.headPitch, weight);
+        reachGrips(state, Function<String, parts, weight);
+        tracePose(state, r, l, waist, sourceRotation, sourceWaist, seatDelta);
+    }
+
+    private static Vec3 seatHip(State state, Vector3f waist) {
+        // Preserve the pack's mounting offset relative to the actual seat entity, not a fixed world point.
+        // Native chairs supply their own passenger heights; the same anchor follows a moving sub-level.
+        Vec3 nativeSeat = state.player.getVehicle().getPosition(1);
+        var seatSpace = SubLevels.at(state.player.level(), BlockPos.containing(nativeSeat));
+        // A seat entity already lives in the sub-level plot: do not round-trip its position
+        // through independently interpolated render transforms to choose its support block.
+        Vec3 seat = seatSpace.same(state.craft) ? nativeSeat : state.craft.toLocal(seatSpace.toWorld(nativeSeat));
+        seatSurface(state, seat);
+        // Finish the native mounting transition, then keep its horizontal mounting offset.
+        // A tall chair must support the thigh volume, not bury the captured hip in its cushion.
+        if (state.pelvisLocal == null || state.player.tickCount - state.seatSince < 12)
+            state.pelvisLocal = state.craft.toLocal(state.frame.jointWorld(waist)).subtract(seat);
+        Vec3 hip = seat.add(state.pelvisLocal);
+        if (!Double.isNaN(state.seatTop)) {
+            double height = state.seatTop + 2.25 / 16;
+            if (Double.isNaN(state.seatHeight)) state.seatHeight = height;
+            // The first frame of a seat is taken as a twentieth of a second, so the height starts towards its place at once.
+            boolean first = state.seatClock.fresh();
+            double dt = state.seatClock.tick();
+            if (dt >= 0) {
+                if (first) dt = .05;
+                state.seatHeight += (height - state.seatHeight) * Smoothing.follow(dt, .12);
+            }
+            hip = new Vec3(hip.x, state.seatHeight, hip.z);
+        }
+        return hip;
+    }
+
+    private static void alignWaist(State state, Function<String, ModelPart> parts, Vector3f waist, Vec3 hip, Vector3f seatDelta, float weight) {
+        Vector3f anchor = Body.model(state.frame, state.craft.toWorld(hip));
+        // Smooth only a change of seat height in deck coordinates. Render-frame compensation
+        // must follow the actual moving seat immediately, otherwise the thighs lag through it.
+        Vector3f delta = new Vector3f(anchor).sub(waist);
+        float lateral = (float) Math.hypot(delta.x, delta.z);
+        if (lateral > 1.5f) { delta.x *= 1.5f / lateral; delta.z *= 1.5f / lateral; }
+        delta.y = Math.max(-8, Math.min(8, delta.y));
+        seatDelta.set(delta);
+        state.seatGap = new Vector3f(anchor).sub(new Vector3f(waist).add(new Vector3f(delta).mul(weight))).length() / 16;
+        for (String name : new String[]{"body", "head", "hat", "right_arm", "left_arm", "right_leg", "left_leg"}) {
+            var part = parts.apply(name);
+            if (part != null) part.setPos(part.x + delta.x * weight, part.y + delta.y * weight, part.z + delta.z * weight);
+        }
+        waist.add(delta.mul(weight));
+    }
+
+    private static void leanBody(State state, Function<String, ModelPart> parts, Vector3f waist, float weight) {
         // The render stack already faces the seat's wheel. FA's source torso yaw still follows
         // native camera/body lag; undo that local yaw before fitting mechanical contacts.
         // Otherwise the reach solver chases the camera's twist even on a stationary cushion.
@@ -428,6 +511,9 @@ public final class CockpitControls implements InteractionProvider {
                 part.zRot += state.lean.z * weight;
             }
         }
+    }
+
+    private static void fitControls(State state, Function<String, ModelPart> parts, Vector3f waist) {
         double dt = state.contactClock.tick();
         if (dt >= 0) {
             var ra = parts.apply("right_arm");
@@ -442,10 +528,9 @@ public final class CockpitControls implements InteractionProvider {
                     new Vector3f(ra.x, ra.y, ra.z).sub(waist), new Vector3f(la.x, la.y, la.z).sub(waist),
                     new Vector3f(state.reachGrips[0]).sub(waist), new Vector3f(state.reachGrips[1]).sub(waist)));
         }
-        SeatedBody.turnUpperBody(parts, state.contact, waist);
-        // The hat is left as the pack has it here, as it always was at a craft's wheel.
-        if (InteractionRuntime.aim(uuid, Effector.HEAD) == null)
-            SeatedBody.turnHead(parts.apply("head"), null, state.headYaw, state.headPitch, weight);
+    }
+
+    private static void reachGrips(State state, Function<String, ModelPart> parts, float weight) {
         for (int hand = 0; hand < 2; hand++) {
             ModelPart arm = parts.apply(hand == 0 ? "right_arm" : "left_arm");
             if (arm == null) continue;
@@ -456,6 +541,9 @@ public final class CockpitControls implements InteractionProvider {
             if (hand == 0) state.rightGap = gap;
             else state.leftGap = gap;
         }
+    }
+
+    private static void tracePose(State state, ModelPart r, ModelPart l, Vector3f waist, Vector3f sourceRotation, Vector3f sourceWaist, Vector3f seatDelta) {
         state.snapshot.clear();
         if (!DebugLog.trace()) return;
         state.snapshot.put("sourceBodyRotation", java.util.List.of(sourceRotation.x, sourceRotation.y, sourceRotation.z));

@@ -135,14 +135,41 @@ public final class Fishing implements InteractionProvider {
         long now = context.now();
         State state = STATES.seen(player.getUUID(), now).value;
         FishingHook hook = player.fishing != null && player.fishing.isAlive() ? player.fishing : null;
-        InteractionHand hand = player.getMainHandItem().getItem() instanceof FishingRodItem ? InteractionHand.MAIN_HAND
-                : player.getOffhandItem().getItem() instanceof FishingRodItem ? InteractionHand.OFF_HAND : null;
-        boolean able = hand != null && !player.isPassenger() && !player.isSleeping() && !player.isSwimming()
-                && (player.getPose() == Pose.STANDING || player.getPose() == Pose.CROUCHING);
+        InteractionHand hand = rodHand(player);
+        boolean able = canFish(player, hand);
         double dt = context.dt();
         state.player = player;
         state.frame = context.frame();
 
+        trackHook(state, hook, now, able);
+        state.standing = Body.planted(player);
+        if (state.phase == Phase.NONE) {
+            relax(state, dt);
+            context.decide(hand == null ? "off" : able ? "idle" : "off:state");
+            return;
+        }
+        state.right = Body.right(player, hand);
+        animate(context, state, hook, now, dt);
+
+        // The game's own swing of the rod is this pose's to replace.
+        context.claimArms();
+        offer(context, out, Effector.arm(state.right), state.point);
+        if (state.twoHands) offer(context, out, Effector.arm(!state.right), second(state));
+        context.decide(state.phase == Phase.HAUL ? state.hooked ? "haul" : "lift" : state.phase.name().toLowerCase());
+    }
+
+    private static InteractionHand rodHand(AbstractClientPlayer player) {
+        return player.getMainHandItem().getItem() instanceof FishingRodItem ? InteractionHand.MAIN_HAND
+                : player.getOffhandItem().getItem() instanceof FishingRodItem ? InteractionHand.OFF_HAND : null;
+    }
+
+    private static boolean canFish(AbstractClientPlayer player, InteractionHand hand) {
+        return hand != null && !player.isPassenger() && !player.isSleeping() && !player.isSwimming()
+                && (player.getPose() == Pose.STANDING || player.getPose() == Pose.CROUCHING);
+    }
+
+    private static void trackHook(State state, FishingHook hook, long now, boolean able) {
+        var player = state.player;
         boolean biting = hook != null && ((FishingHookAccessor) hook).emfcompat$biting();
         if (biting) state.bitten = now;
         float in = (float) ((now - state.since) / 1e9);
@@ -150,6 +177,11 @@ public final class Fishing implements InteractionProvider {
         var mc = net.minecraft.client.Minecraft.getInstance();
         boolean clicked = player == mc.player && strm.touchnmotion.platform.Platform.swinging(player) && !state.swung && mc.options.keyUse.isDown();
         state.swung = strm.touchnmotion.platform.Platform.swinging(player);
+        advancePhase(state, hook, now, able, clicked, biting, in);
+        state.hadHook = hook != null && able;
+    }
+
+    private static void advancePhase(State state, FishingHook hook, long now, boolean able, boolean clicked, boolean biting, float in) {
         if (!able) {
             state.phase = Phase.NONE;
         } else if (clicked && hook == null && state.phase == Phase.NONE) {
@@ -160,7 +192,13 @@ public final class Fishing implements InteractionProvider {
             // The line brought in: a heave if something was on it a moment ago.
             state.hooked = (now - state.bitten) / 1e9 < FRESH_BITE;
             enter(state, Phase.HAUL, now);
-        } else if (state.phase == Phase.CAST && in >= FishingMotion.CAST) {
+        } else {
+            continuePhase(state, hook, now, biting, in);
+        }
+    }
+
+    private static void continuePhase(State state, FishingHook hook, long now, boolean biting, float in) {
+        if (state.phase == Phase.CAST && in >= FishingMotion.CAST) {
             // A click that cast nothing - the rod swung at the air - is over with the swing.
             if (hook == null) state.phase = Phase.NONE;
             else enter(state, Phase.WAIT, now);
@@ -174,27 +212,26 @@ public final class Fishing implements InteractionProvider {
             // Come upon with the line already out: another player's, or one's own after a ride.
             enter(state, Phase.WAIT, now);
         }
-        state.hadHook = hook != null && able;
-        state.standing = Body.planted(player);
-        if (state.phase == Phase.NONE) {
-            state.shown += -state.shown * Smoothing.follow(dt, RELEASE_SECONDS);
-            state.weight += -state.weight * Smoothing.follow(dt, RELEASE_SECONDS);
-            state.freeSwing += -state.freeSwing * Smoothing.follow(dt, 0.12);
-            state.turn += -state.turn * Smoothing.follow(dt, RELEASE_SECONDS);
-            state.forward += -state.forward * Smoothing.follow(dt, 0.2);
-            state.aside += -state.aside * Smoothing.follow(dt, 0.2);
-            state.twoHands = false;
-            state.placed = false;
-            // Let go of all the way - every player without a rod, most frames - the pose asks nothing and is not worked out.
-            boolean gone = state.shown < 1e-3f && state.weight < 1e-3f && Math.abs(state.turn) < 1e-3f
-                    && Math.abs(state.forward) < 1e-3f && Math.abs(state.aside) < 1e-3f && state.run.resting();
-            if (gone) state.pose.reset();
-            else pose(state);
-            context.decide(hand == null ? "off" : able ? "idle" : "off:state");
-            return;
-        }
-        state.right = Body.right(player, hand);
-        in = (float) ((now - state.since) / 1e9);
+    }
+
+    private static void relax(State state, double dt) {
+        state.shown += -state.shown * Smoothing.follow(dt, RELEASE_SECONDS);
+        state.weight += -state.weight * Smoothing.follow(dt, RELEASE_SECONDS);
+        state.freeSwing += -state.freeSwing * Smoothing.follow(dt, 0.12);
+        state.turn += -state.turn * Smoothing.follow(dt, RELEASE_SECONDS);
+        state.forward += -state.forward * Smoothing.follow(dt, 0.2);
+        state.aside += -state.aside * Smoothing.follow(dt, 0.2);
+        state.twoHands = false;
+        state.placed = false;
+        // Let go of all the way - every player without a rod, most frames - the pose asks nothing and is not worked out.
+        boolean gone = state.shown < 1e-3f && state.weight < 1e-3f && Math.abs(state.turn) < 1e-3f
+                && Math.abs(state.forward) < 1e-3f && Math.abs(state.aside) < 1e-3f && state.run.resting();
+        if (gone) state.pose.reset();
+        else pose(state);
+    }
+
+    private static void animate(InteractionContext context, State state, FishingHook hook, long now, double dt) {
+        float in = (float) ((now - state.since) / 1e9);
         FishingMotion.Aim aim = switch (state.phase) {
             case CAST -> FishingMotion.cast(in);
             case BITE -> FishingMotion.bite(in);
@@ -233,12 +270,6 @@ public final class Fishing implements InteractionProvider {
         state.twoHands = aim.twoHands();
         state.shown += (1f - state.shown) * Smoothing.follow(dt, 0.08);
         pose(state);
-
-        // The game's own swing of the rod is this pose's to replace.
-        context.claimArms();
-        offer(context, out, Effector.arm(state.right), state.point);
-        if (state.twoHands) offer(context, out, Effector.arm(!state.right), second(state));
-        context.decide(state.phase == Phase.HAUL ? state.hooked ? "haul" : "lift" : state.phase.name().toLowerCase());
     }
 
     /** An arm sent to a place in the model; the last aim, once the body has come after it, is {@link #grip}'s. */

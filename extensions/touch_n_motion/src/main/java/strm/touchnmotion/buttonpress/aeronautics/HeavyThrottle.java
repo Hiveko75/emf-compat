@@ -67,9 +67,7 @@ public final class HeavyThrottle implements InteractionProvider {
         s.player = player;
         s.frame = context.frame();
         BlockPos pos = player == Minecraft.getInstance().player ? ThrottleLever.heldPosition() : strm.touchnmotion.net.Inputs.throttle(player);
-        boolean eligible = pos != null && player.onGround() && !Seated.seated(player) && !player.isPassenger()
-            && !player.isUsingItem() && !player.isSleeping() && !strm.touchnmotion.platform.Platform.inWater(player)
-            && !player.isFallFlying() && strm.touchnmotion.interaction.Anchor.velocity(player).horizontalDistanceSqr() < .0025;
+        boolean eligible = eligible(player, pos);
         Integer signal = eligible ? ThrottleLever.signal(player.level(), pos) : null;
         Vec3[] grips = signal == null ? null : ThrottleLever.grips(player.level(), pos);
         boolean fresh = pos != null && !pos.equals(s.pos);
@@ -83,18 +81,40 @@ public final class HeavyThrottle implements InteractionProvider {
             context.decide("off:hold");
             return;
         }
-        Vec3 knob = grips[0].add(grips[1]).scale(.5);
-        Vector3f a = Body.model(context.frame(), SubLevels.toWorld(player.level(), pos, grips[0]));
-        Vector3f b = Body.model(context.frame(), SubLevels.toWorld(player.level(), pos, grips[1]));
-        s.right.set(a.x <= b.x ? a : b);
-        s.left.set(a.x <= b.x ? b : a);
-        s.centre.set(s.right).add(s.left).mul(.5f);
+        Vec3 knob = locateGrips(context, s, pos, grips);
         if (s.centre.z > 2 || s.centre.lengthSquared() > 28 * 28) {
             s.pos = null;
             s.step.observe(player, context.frame(), false, s.centre, s.stepRequest);
             context.decide("off:reach");
             return;
         }
+        trackKnob(context, s, pos, knob, signal, fresh);
+        offerGrips(context, s, out, helperReady);
+        s.active = true;
+        if (!s.stepped && s.motion.load > .25f) { s.stepped = true; s.stepRequest = context.now(); }
+        s.step.observe(player, context.frame(), true, s.centre, s.stepRequest);
+        describeHold(context, s);
+    }
+
+    private static boolean eligible(AbstractClientPlayer player, BlockPos pos) {
+        return pos != null && player.onGround() && !Seated.seated(player) && !player.isPassenger()
+            && !player.isUsingItem() && !player.isSleeping() && !strm.touchnmotion.platform.Platform.inWater(player)
+            && !player.isFallFlying() && strm.touchnmotion.interaction.Anchor.velocity(player).horizontalDistanceSqr() < .0025;
+    }
+
+    private static Vec3 locateGrips(InteractionContext context, State s, BlockPos pos, Vec3[] grips) {
+        var player = context.player();
+        Vec3 knob = grips[0].add(grips[1]).scale(.5);
+        Vector3f a = Body.model(context.frame(), SubLevels.toWorld(player.level(), pos, grips[0]));
+        Vector3f b = Body.model(context.frame(), SubLevels.toWorld(player.level(), pos, grips[1]));
+        s.right.set(a.x <= b.x ? a : b);
+        s.left.set(a.x <= b.x ? b : a);
+        s.centre.set(s.right).add(s.left).mul(.5f);
+        return knob;
+    }
+
+    private static void trackKnob(InteractionContext context, State s, BlockPos pos, Vec3 knob, Integer signal, boolean fresh) {
+        var player = context.player();
         if (fresh) {
             s.primary = s.centre.x <= 0 ? Effector.RIGHT_ARM : Effector.LEFT_ARM;
             s.previousKnob = knob;
@@ -113,6 +133,10 @@ public final class HeavyThrottle implements InteractionProvider {
         s.previousKnob = knob;
         s.signal = signal;
         s.pos = pos.immutable();
+    }
+
+    private void offerGrips(InteractionContext context, State s, List<Candidate> out, boolean helperReady) {
+        var player = context.player();
         Effector other = s.primary.other();
         Vector3f helperPoint = other == Effector.RIGHT_ARM ? s.right : s.left;
         Vector3f helperShoulder = new Vector3f(other == Effector.RIGHT_ARM ? -5 : 5, 2, 0);
@@ -125,9 +149,9 @@ public final class HeavyThrottle implements InteractionProvider {
         main.add(0, s.motion.regrip * .55f, s.motion.regrip * 1.2f);
         offer(context, out, s.primary, main, 1);
         if (s.helper) offer(context, out, other, helperPoint, s.motion.assist);
-        s.active = true;
-        if (!s.stepped && s.motion.load > .25f) { s.stepped = true; s.stepRequest = context.now(); }
-        s.step.observe(player, context.frame(), true, s.centre, s.stepRequest);
+    }
+
+    private static void describeHold(InteractionContext context, State s) {
         context.decide(s.motion.regrip > .05f ? "regrip" : s.helper ? "two-hand" : s.motion.load > .1f ? "effort" : "hold");
     }
     private void offer(InteractionContext context, List<Candidate> out, Effector hand, Vector3f point, float confidence) {

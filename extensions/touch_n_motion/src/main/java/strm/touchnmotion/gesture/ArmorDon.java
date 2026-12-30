@@ -96,14 +96,7 @@ public final class ArmorDon extends Gesture {
             worn.since = now;
         }
         boolean settled = now - worn.since > SETTLE_NANOS && isEnabled();
-        // First Person Model hides the helmet from the game while it draws the body: nothing is read then.
-        boolean hidden = strm.touchnmotion.compat.FirstPersonHead.rendering(player.getUUID());
-        for (int i = 0; i < 4 && !hidden; i++) {
-            Item item = player.getItemBySlot(SLOTS[i]).getItem();
-            if (item != worn.armour[i] && item != Items.AIR && settled && on(KEYS[i])) worn.queued |= 1 << i;
-            worn.armour[i] = item;
-            if (item == Items.AIR) worn.queued &= ~(1 << i);
-        }
+        trackArmour(player, worn, settled);
         if (now - worn.curiosAt > CURIOS_EVERY_NANOS) {
             worn.curiosAt = now;
             curios(player, worn, settled && worn.curiosKnown && on(KEY_CURIOS));
@@ -113,6 +106,17 @@ public final class ArmorDon extends Gesture {
             int kind = Integer.numberOfTrailingZeros(worn.queued);
             worn.queued &= ~(1 << kind);
             trigger(player, kind, null);
+        }
+    }
+
+    private static void trackArmour(AbstractClientPlayer player, Worn worn, boolean settled) {
+        // First Person Model hides the helmet from the game while it draws the body: nothing is read then.
+        boolean hidden = strm.touchnmotion.compat.FirstPersonHead.rendering(player.getUUID());
+        for (int i = 0; i < 4 && !hidden; i++) {
+            Item item = player.getItemBySlot(SLOTS[i]).getItem();
+            if (item != worn.armour[i] && item != Items.AIR && settled && on(KEYS[i])) worn.queued |= 1 << i;
+            worn.armour[i] = item;
+            if (item == Items.AIR) worn.queued &= ~(1 << i);
         }
     }
 

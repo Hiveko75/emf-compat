@@ -116,8 +116,29 @@ public final class FenceLean implements InteractionProvider {
         AbstractClientPlayer player = context.player();
         long now = context.now();
         State state = STATES.seen(player.getUUID(), now).value;
-        boolean still = Body.planted(player) && player.getPose() == Pose.STANDING && !strm.touchnmotion.platform.Platform.swinging(player) && !player.isUsingItem()
+        boolean still = standing(player);
+        faceRail(context, state, player, still, now);
+        state.player = player;
+        state.frame = context.frame();
+        boolean lean = still && state.rail != null && (now - state.restingSince) / 1e9 >= REST_SECONDS;
+        Vec3[] grips = lean ? grips(context.frame(), state.rail, player.level()) : null;
+        state.held = grips != null && Riders.hold(out, id(), PRIORITY, TIMING, context.frame(), grips[0], grips[1], 1.5f);
+        state.leaning += ((state.held ? 1f : 0f) - state.leaning) * Smoothing.follow(context.dt(), EASE_SECONDS);
+        if (state.held) {
+            for (int hand = 0; hand < 2; hand++) state.place[hand].set(Body.model(context.frame(), grips[hand]));
+        } else if (!still) {
+            // A step away and the lean is over at once: nothing of it is carried along.
+            state.leaning = 0;
+        }
+        context.decide(decision(state, still, lean));
+    }
+
+    private static boolean standing(AbstractClientPlayer player) {
+        return Body.planted(player) && player.getPose() == Pose.STANDING && !strm.touchnmotion.platform.Platform.swinging(player) && !player.isUsingItem()
                 && !player.isSleeping();
+    }
+
+    private static void faceRail(InteractionContext context, State state, AbstractClientPlayer player, boolean still, long now) {
         if (now - state.lookedAt >= LOOK_EVERY_NANOS) {
             state.lookedAt = now;
             // Once at the fence the player may look round a good way without leaving it; to come to it they face it.
@@ -132,19 +153,13 @@ public final class FenceLean implements InteractionProvider {
             state.headYaw = look[0];
             state.headPitch = look[1];
         }
-        state.player = player;
-        state.frame = context.frame();
-        boolean lean = still && state.rail != null && (now - state.restingSince) / 1e9 >= REST_SECONDS;
-        Vec3[] grips = lean ? grips(context.frame(), state.rail, player.level()) : null;
-        state.held = grips != null && Riders.hold(out, id(), PRIORITY, TIMING, context.frame(), grips[0], grips[1], 1.5f);
-        state.leaning += ((state.held ? 1f : 0f) - state.leaning) * Smoothing.follow(context.dt(), EASE_SECONDS);
-        if (state.held) {
-            for (int hand = 0; hand < 2; hand++) state.place[hand].set(Body.model(context.frame(), grips[hand]));
-        } else if (!still) {
-            // A step away and the lean is over at once: nothing of it is carried along.
-            state.leaning = 0;
-        }
-        context.decide(state.held ? "lean" : !still ? "off:moving" : state.rail == null ? "none" : lean ? "no-place" : "resting");
+    }
+
+    private static String decision(State state, boolean still, boolean lean) {
+        if (state.held) return "lean";
+        if (!still) return "off:moving";
+        if (state.rail == null) return "none";
+        return lean ? "no-place" : "resting";
     }
 
     /** Whether the player is drawn square to a fence: settling at it, leaning on it or coming away. */

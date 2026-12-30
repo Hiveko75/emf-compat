@@ -189,115 +189,158 @@ public final class AnimalCare extends Gesture {
         if (at == null) return;
         float height = animal == null ? 1f : animal.getBbHeight(), width = animal == null ? .9f : animal.getBbWidth();
         Vec3[] head = animal == null ? null : head(animal, partial);
-        Vec3 mouth = head == null ? at.add(0, height * .8, 0) : head[0], brow = head == null ? mouth.add(0, .2, 0) : head[1];
+
         // Towards the player, level: the side of the animal that is worked at.
         Vec3 side = play.player.getPosition(partial).subtract(at).multiply(1, 0, 1);
         side = side.lengthSqr() < 1e-6 ? new Vec3(0, 0, 1) : side.normalize();
-        Vec3 along = new Vec3(-side.z, 0, side.x);
+
         boolean right = play.right;
         float level = play.level;
-        // The work swells in and out of itself, so its first and last moments are still.
-        float busy = play.acted ? (float) Math.sin(Math.PI * Math.min(1, work)) : 0;
-        float hand = right ? 1 : -1;
-        Vector3f tool, other;
-        float toolReach = level, otherReach = level, bend;
-        Vec3 watched;
+
         if (play.kind == FEED) {
-            // In turn: the food is brought to its mouth and held there a moment while it is taken;
-            // that hand is drawn away; then the other strokes it, twice and unhurried, from the brow
-            // back along the neck pressing and forward again lifted. The body makes three moves of
-            // it - in to the mouth, over to the brow, back - and none for the strokes themselves.
-            boolean strokes = on(KEY_STROKE);
-            float waits = on(KEY_FREE_ARM) ? WAITS : 0;
-            float away = play.acted ? Ease.smooth((work - .24f) / .2f) : 0;
-            float stroke = !strokes ? 0 : play.acted ? Ease.smooth((work - .36f) / .16f) * (1 - Ease.smooth((work - .88f) / .12f)) : 0;
-            double pass = Math.PI * 2 * 2 * Ease.unit((work - .52f) / .36f);
-            float gone = (float) (.5 - .5 * Math.cos(pass)), up = (float) Math.max(0, -Math.sin(pass));
-            Vec3 neck = head == null ? side.scale(-1) : head[2];
-            // The food comes to the mouth from where the player stands.
-            Vec3 from = play.player.getPosition(partial).subtract(mouth).multiply(1, 0, 1);
-            from = from.lengthSqr() < 1e-6 ? side : from.normalize();
-            // As long a pass as the arm has: its far end no further off than a hand held out.
-            Vec3 feet = play.player.getPosition(partial);
-            double far = brow.add(neck.scale(.3)).subtract(feet).multiply(1, 0, 1).length();
-            double length = Math.max(.14, Math.min(.3, .3 - (far - 1.15)));
-            float taken = play.acted ? bell(work, .1f, .2f, .3f) : 0;
-            tool = model(play, mouth.add(from.scale(.08 - .03 * taken)).add(0, -.02, 0));
-            other = model(play, brow.add(0, .04 + .09 * up * up * stroke, 0).add(neck.scale(length * gone * stroke)));
-            toolReach = level * (1 - away);
-            // Until its turn the free hand is half up and ready, not hanging.
-            otherReach = Math.min(1, level * 1.4f) * (waits + (1 - waits) * stroke);
-            // The body stays in for the whole of it and goes over from the one hand's place to the other's once.
-            float stay = level * (!play.acted ? 1 : strokes ? 1 - Ease.smooth((work - .88f) / .12f) : 1 - Ease.smooth((work - .45f) / .4f));
-            float over = play.acted && strokes ? Ease.smooth((work - .28f) / .22f) : 0;
-            Vector3f mid = model(play, brow.add(0, .04, 0).add(neck.scale(length * .5)));
-            out.fitAt = new Vector3f(tool).lerp(mid, over);
-            out.fitRight = over < .5f == right;
-            out.fitWeight = stay;
-            out.fitSeconds = .3f;
-            bend = stay * ((float) Math.toRadians(9) + Reach.low(model(play, mouth).y) * (float) Math.toRadians(16));
-            // The shoulder of the hand at work comes forward: the giving one, then the stroking one.
-            out.yaw = hand * stay * (.07f * over - .05f * (1 - over));
-            watched = mouth.lerp(brow, over).add(neck.scale(length * .5 * gone * stroke));
-            foot(out, right, 1.2f, .8f, .2f);
+            Vec3 mouth = head == null ? at.add(0, height * .8, 0) : head[0];
+            feed(play, work, out, side, head, mouth, partial);
         } else if (play.kind == MILK) {
-            // In turn: the bucket is put under the udder and held still; the other hand comes to
-            // it, draws down three times and goes; the bucket is brought out. The body goes down
-            // once, stays, and comes up once.
-            Vec3 fore = head == null ? along : head[2].scale(-1);
-            float come = play.acted ? Ease.smooth((work - .08f) / .16f) * (1 - Ease.smooth((work - .8f) / .12f)) : 0;
-            double draws = Math.PI * 2 * 3 * Ease.unit((work - .26f) / .52f);
-            float pull = (float) (.5 - .5 * Math.cos(draws)) * come;
-            Vec3 under = at.add(fore.scale(-width * .26)).add(side.scale(width * .24)).add(0, height * .44, 0);
-            tool = model(play, under.add(0, -.12, 0));
-            other = model(play, under.add(0, .14 - .2 * pull, 0).add(side.scale(-.04 + .05 * pull)));
-            float waits = on(KEY_FREE_ARM) ? WAITS : 0;
-            otherReach = Math.min(1, level * 1.4f) * (waits + (1 - waits) * come);
-            float stay = level * (play.acted ? 1 - Ease.smooth((work - .88f) / .12f) : 1);
-            out.fitAt = new Vector3f(tool);
-            out.fitRight = right;
-            out.fitWeight = stay;
-            out.fitSeconds = .3f;
-            bend = stay * (float) Math.toRadians(22);
-            out.yaw = hand * .06f * stay;
-            watched = under.add(0, .1, 0);
-            foot(out, right, 1.3f, 1.1f, .9f);
+            milk(play, work, out, at, side, head, height, width);
         } else {
-            // In turn: the free hand is laid on its back and stays; the shears go along the flank
-            // twice, from the shoulder to the rump cutting and forward again lifted clear. The body
-            // bends to it once and comes up once.
-            Vec3 fore = head == null ? along : head[2].scale(-1);
-            // From its front to its rear - or, stood before it or behind, across in front of the player.
-            Vec3 line = Math.abs(side.dot(fore)) > .75 ? along.scale(hand) : fore.scale(-1);
-            float cut = play.acted ? Ease.smooth((work - .06f) / .1f) * (1 - Ease.smooth((work - .88f) / .12f)) : 0;
-            double pass = Math.PI * 2 * 2 * Ease.unit((work - .14f) / .72f);
-            float gone = (float) (.5 - .5 * Math.cos(pass)), up = (float) Math.max(0, -Math.sin(pass));
-            double where = -.28 + .56 * gone * cut;
-            Vec3 flank = at.add(side.scale(width * .32)).add(0, height * .72, 0);
-            tool = model(play, flank.add(line.scale(where)).add(0, .07 * up * up * cut, 0).add(side.scale(.05 * up * up * cut)));
-            other = model(play, at.add(side.scale(width * .12)).add(0, height * .96, 0));
-            otherReach = Math.min(1, level * 1.3f) * (play.acted ? .7f + .3f * Ease.smooth(work / .1f) : .7f);
-            float stay = level * (play.acted ? 1 - Ease.smooth((work - .88f) / .12f) : 1);
-            Vector3f mid = model(play, flank);
-            out.fitAt = mid;
-            out.fitRight = right;
-            out.fitWeight = stay;
-            out.fitSeconds = .3f;
-            bend = stay * ((float) Math.toRadians(7) + Reach.low(mid.y) * (float) Math.toRadians(16));
-            out.yaw = hand * .06f * stay;
-            watched = flank.add(line.scale(where));
-            foot(out, right, 1.2f, .8f, .4f);
+            shear(play, work, out, at, side, head, height, width);
         }
-        out.hand(right, tool, toolReach);
-        out.hand(!right, other, otherReach);
+
         // Broad weight transfer supports the work; individual strokes do not pump the pelvis.
         float effort = level * (play.acted ? 1 - Ease.smooth((work - .88f) / .12f) : 1);
         out.weightSide = (right ? .3f : -.3f) * effort;
         out.weightForward = -.25f * effort;
-        out.pitch = bend;
-        out.look = model(play, watched);
+
         out.looking = Math.min(1, level * 1.6f) * .85f;
         out.apart = !play.back;
+    }
+
+    private void feed(Play play, float work, BodyPose out, Vec3 side, Vec3[] head, Vec3 mouth, float partial) {
+        Vec3 brow = head == null ? mouth.add(0, .2, 0) : head[1];
+        boolean right = play.right;
+        float level = play.level;
+        float hand = right ? 1 : -1;
+        Vector3f tool, other;
+        float toolReach = level, otherReach = level, bend;
+        Vec3 watched;
+        // In turn: the food is brought to its mouth and held there a moment while it is taken;
+        // that hand is drawn away; then the other strokes it, twice and unhurried, from the brow
+        // back along the neck pressing and forward again lifted. The body makes three moves of
+        // it - in to the mouth, over to the brow, back - and none for the strokes themselves.
+        boolean strokes = on(KEY_STROKE);
+        float waits = on(KEY_FREE_ARM) ? WAITS : 0;
+        float away = play.acted ? Ease.smooth((work - .24f) / .2f) : 0;
+        float stroke = !strokes ? 0 : play.acted ? Ease.smooth((work - .36f) / .16f) * (1 - Ease.smooth((work - .88f) / .12f)) : 0;
+        double pass = Math.PI * 2 * 2 * Ease.unit((work - .52f) / .36f);
+        float gone = (float) (.5 - .5 * Math.cos(pass)), up = (float) Math.max(0, -Math.sin(pass));
+        Vec3 neck = head == null ? side.scale(-1) : head[2];
+        // The food comes to the mouth from where the player stands.
+        Vec3 from = play.player.getPosition(partial).subtract(mouth).multiply(1, 0, 1);
+        from = from.lengthSqr() < 1e-6 ? side : from.normalize();
+        // As long a pass as the arm has: its far end no further off than a hand held out.
+        Vec3 feet = play.player.getPosition(partial);
+        double far = brow.add(neck.scale(.3)).subtract(feet).multiply(1, 0, 1).length();
+        double length = Math.max(.14, Math.min(.3, .3 - (far - 1.15)));
+        float taken = play.acted ? bell(work, .1f, .2f, .3f) : 0;
+        tool = model(play, mouth.add(from.scale(.08 - .03 * taken)).add(0, -.02, 0));
+        other = model(play, brow.add(0, .04 + .09 * up * up * stroke, 0).add(neck.scale(length * gone * stroke)));
+        toolReach = level * (1 - away);
+        // Until its turn the free hand is half up and ready, not hanging.
+        otherReach = Math.min(1, level * 1.4f) * (waits + (1 - waits) * stroke);
+        // The body stays in for the whole of it and goes over from the one hand's place to the other's once.
+        float stay = feedingWeight(play, work, strokes);
+        float over = play.acted && strokes ? Ease.smooth((work - .28f) / .22f) : 0;
+        Vector3f mid = model(play, brow.add(0, .04, 0).add(neck.scale(length * .5)));
+        out.fitAt = new Vector3f(tool).lerp(mid, over);
+        out.fitRight = over < .5f == right;
+        out.fitWeight = stay;
+        out.fitSeconds = .3f;
+        bend = stay * ((float) Math.toRadians(9) + Reach.low(model(play, mouth).y) * (float) Math.toRadians(16));
+        // The shoulder of the hand at work comes forward: the giving one, then the stroking one.
+        out.yaw = hand * stay * (.07f * over - .05f * (1 - over));
+        watched = mouth.lerp(brow, over).add(neck.scale(length * .5 * gone * stroke));
+        foot(out, right, 1.2f, .8f, .2f);
+        out.hand(right, tool, toolReach);
+        out.hand(!right, other, otherReach);
+        out.pitch = bend;
+        out.look = model(play, watched);
+    }
+
+    private void milk(Play play, float work, BodyPose out, Vec3 at, Vec3 side, Vec3[] head, float height, float width) {
+        Vec3 along = new Vec3(-side.z, 0, side.x);
+        boolean right = play.right;
+        float level = play.level;
+        float hand = right ? 1 : -1;
+        Vector3f tool, other;
+        float toolReach = level, otherReach = level, bend;
+        Vec3 watched;
+        // In turn: the bucket is put under the udder and held still; the other hand comes to
+        // it, draws down three times and goes; the bucket is brought out. The body goes down
+        // once, stays, and comes up once.
+        Vec3 fore = head == null ? along : head[2].scale(-1);
+        float come = play.acted ? Ease.smooth((work - .08f) / .16f) * (1 - Ease.smooth((work - .8f) / .12f)) : 0;
+        double draws = Math.PI * 2 * 3 * Ease.unit((work - .26f) / .52f);
+        float pull = (float) (.5 - .5 * Math.cos(draws)) * come;
+        Vec3 under = at.add(fore.scale(-width * .26)).add(side.scale(width * .24)).add(0, height * .44, 0);
+        tool = model(play, under.add(0, -.12, 0));
+        other = model(play, under.add(0, .14 - .2 * pull, 0).add(side.scale(-.04 + .05 * pull)));
+        float waits = on(KEY_FREE_ARM) ? WAITS : 0;
+        otherReach = Math.min(1, level * 1.4f) * (waits + (1 - waits) * come);
+        float stay = level * (play.acted ? 1 - Ease.smooth((work - .88f) / .12f) : 1);
+        out.fitAt = new Vector3f(tool);
+        out.fitRight = right;
+        out.fitWeight = stay;
+        out.fitSeconds = .3f;
+        bend = stay * (float) Math.toRadians(22);
+        out.yaw = hand * .06f * stay;
+        watched = under.add(0, .1, 0);
+        foot(out, right, 1.3f, 1.1f, .9f);
+        out.hand(right, tool, toolReach);
+        out.hand(!right, other, otherReach);
+        out.pitch = bend;
+        out.look = model(play, watched);
+    }
+
+    private void shear(Play play, float work, BodyPose out, Vec3 at, Vec3 side, Vec3[] head, float height, float width) {
+        Vec3 along = new Vec3(-side.z, 0, side.x);
+        boolean right = play.right;
+        float level = play.level;
+        float hand = right ? 1 : -1;
+        Vector3f tool, other;
+        float toolReach = level, otherReach = level, bend;
+        Vec3 watched;
+        // In turn: the free hand is laid on its back and stays; the shears go along the flank
+        // twice, from the shoulder to the rump cutting and forward again lifted clear. The body
+        // bends to it once and comes up once.
+        Vec3 fore = head == null ? along : head[2].scale(-1);
+        // From its front to its rear - or, stood before it or behind, across in front of the player.
+        Vec3 line = Math.abs(side.dot(fore)) > .75 ? along.scale(hand) : fore.scale(-1);
+        float cut = play.acted ? Ease.smooth((work - .06f) / .1f) * (1 - Ease.smooth((work - .88f) / .12f)) : 0;
+        double pass = Math.PI * 2 * 2 * Ease.unit((work - .14f) / .72f);
+        float gone = (float) (.5 - .5 * Math.cos(pass)), up = (float) Math.max(0, -Math.sin(pass));
+        double where = -.28 + .56 * gone * cut;
+        Vec3 flank = at.add(side.scale(width * .32)).add(0, height * .72, 0);
+        tool = model(play, flank.add(line.scale(where)).add(0, .07 * up * up * cut, 0).add(side.scale(.05 * up * up * cut)));
+        other = model(play, at.add(side.scale(width * .12)).add(0, height * .96, 0));
+        otherReach = Math.min(1, level * 1.3f) * (play.acted ? .7f + .3f * Ease.smooth(work / .1f) : .7f);
+        float stay = level * (play.acted ? 1 - Ease.smooth((work - .88f) / .12f) : 1);
+        Vector3f mid = model(play, flank);
+        out.fitAt = mid;
+        out.fitRight = right;
+        out.fitWeight = stay;
+        out.fitSeconds = .3f;
+        bend = stay * ((float) Math.toRadians(7) + Reach.low(mid.y) * (float) Math.toRadians(16));
+        out.yaw = hand * .06f * stay;
+        watched = flank.add(line.scale(where));
+        foot(out, right, 1.2f, .8f, .4f);
+        out.hand(right, tool, toolReach);
+        out.hand(!right, other, otherReach);
+        out.pitch = bend;
+        out.look = model(play, watched);
+    }
+
+    private static float feedingWeight(Play play, float work, boolean strokes) {
+        return play.level * (!play.acted ? 1 : strokes ? 1 - Ease.smooth((work - .88f) / .12f) : 1 - Ease.smooth((work - .45f) / .4f));
     }
 
     /** The foot under the free hand forward, the other back, the pair this far apart. */

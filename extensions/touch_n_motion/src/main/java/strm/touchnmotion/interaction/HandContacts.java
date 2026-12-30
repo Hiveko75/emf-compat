@@ -220,9 +220,17 @@ public final class HandContacts {
         var frame = InteractionRuntime.frame(uuid);
         Target target = state == null ? null : state.targets.get(new Key(source, hand));
         ModelPart arm = parts.apply(hand.part);
-        Vec3 world = target == null || !target.valid() ? null : target.world();
+        Vec3 world = currentPoint(target);
         return frame == null || arm == null || world == null ? 1
                 : (float) frame.jointWorld(Body.tip(arm, target.length())).distanceTo(world);
+    }
+
+    private static Vec3 currentPoint(Target target) {
+        return target == null || !target.valid() ? null : target.world();
+    }
+
+    private static boolean matches(Pass pass, String source, Key key, Target anchor) {
+        return anchor.pass() == pass && (source == null || key.source.equals(source));
     }
 
     private static void applyTargets(UUID uuid, Function<String, ModelPart> parts, Map<Effector, float[]> base,
@@ -233,11 +241,11 @@ public final class HandContacts {
         var frame = InteractionRuntime.frame(uuid);
         if (frame == null) return;
         state.targets.forEach((key, anchor) -> {
-            if (anchor.pass() != pass || source != null && !key.source.equals(source)) return;
+            if (!matches(pass, source, key, anchor)) return;
             float w = InteractionRuntime.weight(uuid, key.hand, key.source);
             ModelPart arm = parts.apply(key.hand.part);
             if (w < 1e-3f || arm == null || InteractionRuntime.releasing(uuid, key.hand, key.source)) return;
-            Vec3 world = anchor.valid() ? anchor.world() : null;
+            Vec3 world = currentPoint(anchor);
             if (world == null) return;
             Vector3f point = contactPoint(state, key, anchor, frame, arm, world);
             if (mainModel) state.drawnTargets.put(key, new float[]{point.x, point.y, point.z, anchor.length()});

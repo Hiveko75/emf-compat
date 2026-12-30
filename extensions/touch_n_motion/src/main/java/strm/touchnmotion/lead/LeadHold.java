@@ -113,6 +113,33 @@ public final class LeadHold implements InteractionProvider {
             context.decide("off:pose");
             return;
         }
+        Entity chosen = farthestAnimal(player, s);
+        if (chosen == null) { s.animal = null; s.hasPalm = false; context.decide("none"); return; }
+        boolean fresh = s.animal == null || !chosen.getUUID().equals(s.animal);
+        selectHand(player, s, chosen);
+        s.animal = chosen.getUUID();
+        s.frame = context.frame();
+        s.player = player;
+        s.distance = chosen.distanceTo(player);
+        float partial = strm.touchnmotion.platform.Platform.partialTick(false);
+        boolean warped = trackMotion(context, s, chosen, partial, fresh);
+        Vector3f shoulder = new Vector3f(s.hand == Effector.RIGHT_ARM ? -5 : 5, 2, 0);
+        Vector3f direction = context.frame().relativeToJoint(anchor(chosen, partial), shoulder);
+        if (direction.lengthSquared() < 1e-6) direction.set(0, 0, -1);
+        else direction.normalize();
+        if (fresh) s.direction.set(direction);
+        else s.direction.lerp(direction, Smoothing.follow(context.dt(), .12));
+        updatePalm(context, s, fresh, warped);
+        Vector3f aim = IKMath.eulerZYX(LeadPose.swing(s.palm));
+        out.add(Candidate.single(id(), Category.PASSIVE, 30, 1, TIMING, s.hand, new float[]{aim.x, aim.y}).withTarget(s.animal));
+        // This grip follows the actual animated shoulder in capture(), not a fixed
+        // world contact. Generic world-target correction would undo that distinction.
+        s.grounded = player.onGround() && !player.isPassenger();
+        s.active = true;
+        context.decide(s.motion.jerk > .15 ? "jerk" : s.motion.load > .1 ? "tension" : "slack");
+    }
+
+    private static Entity farthestAnimal(AbstractClientPlayer player, State s) {
         Entity chosen = null;
         double farthest = -1;
         for (Entity e : player.level().getEntities(player, player.getBoundingBox().inflate(12),
@@ -123,8 +150,10 @@ public final class LeadHold implements InteractionProvider {
             double score = distance + (e.getUUID().equals(s.animal) ? .35 : 0);
             if (score > farthest) { farthest = score; chosen = e; }
         }
-        if (chosen == null) { s.animal = null; s.hasPalm = false; context.decide("none"); return; }
-        boolean fresh = s.animal == null || !chosen.getUUID().equals(s.animal);
+        return chosen;
+    }
+
+    private static void selectHand(AbstractClientPlayer player, State s, Entity chosen) {
         int toldHand = strm.touchnmotion.net.Inputs.details(player).leadHand();
         if (strm.touchnmotion.net.Inputs.told(player) && toldHand >= 0 && toldHand <= 1) {
             s.hand = Effector.arm(toldHand == 0);
@@ -134,11 +163,10 @@ public final class LeadHold implements InteractionProvider {
             s.hand = chosen.getUUID().equals(s.attachingAnimal) && s.attachingHand != null
                     ? s.attachingHand : Effector.arm(mainRight != off);
         }
-        s.animal = chosen.getUUID();
-        s.frame = context.frame();
-        s.player = player;
-        s.distance = chosen.distanceTo(player);
-        float partial = strm.touchnmotion.platform.Platform.partialTick(false);
+    }
+
+    private static boolean trackMotion(InteractionContext context, State s, Entity chosen, float partial, boolean fresh) {
+        var player = context.player();
         s.playerPosition = player.getPosition(partial);
         Vec3 relative = chosen.getPosition(partial).subtract(s.playerPosition);
         Vec3 raw = chosen.position().subtract(player.position());
@@ -156,12 +184,11 @@ public final class LeadHold implements InteractionProvider {
         } else s.speed = 0;
         s.relative = relative;
         s.motion.advance(s.distance, radial, context.dt(), fresh || settling);
-        Vector3f shoulder = new Vector3f(s.hand == Effector.RIGHT_ARM ? -5 : 5, 2, 0);
-        Vector3f direction = context.frame().relativeToJoint(anchor(chosen, partial), shoulder);
-        if (direction.lengthSquared() < 1e-6) direction.set(0, 0, -1);
-        else direction.normalize();
-        if (fresh) s.direction.set(direction);
-        else s.direction.lerp(direction, Smoothing.follow(context.dt(), .12));
+        return warped;
+    }
+
+    private static void updatePalm(InteractionContext context, State s, boolean fresh, boolean warped) {
+        var player = context.player();
         // A following animal often stays short of vanilla's elastic distance. A small
         // walking effort shows the trailing grip without inventing an elastic impulse.
         double walkSpeed = strm.touchnmotion.interaction.Anchor.velocity(player).horizontalDistance() * 20;
@@ -177,13 +204,6 @@ public final class LeadHold implements InteractionProvider {
         wantedPalm.y -= s.stopPull * .5f;
         if (!s.hasPalm) { s.palm.set(wantedPalm); s.hasPalm = true; }
         else s.palm.lerp(wantedPalm, Smoothing.follow(context.dt(), .1));
-        Vector3f aim = IKMath.eulerZYX(LeadPose.swing(s.palm));
-        out.add(Candidate.single(id(), Category.PASSIVE, 30, 1, TIMING, s.hand, new float[]{aim.x, aim.y}).withTarget(s.animal));
-        // This grip follows the actual animated shoulder in capture(), not a fixed
-        // world contact. Generic world-target correction would undo that distinction.
-        s.grounded = player.onGround() && !player.isPassenger();
-        s.active = true;
-        context.decide(s.motion.jerk > .15 ? "jerk" : s.motion.load > .1 ? "tension" : "slack");
     }
 
     public static float[] torsoHint(UUID uuid) {

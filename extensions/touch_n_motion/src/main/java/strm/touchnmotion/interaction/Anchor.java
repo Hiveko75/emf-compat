@@ -153,12 +153,7 @@ public final class Anchor {
         if (s.tick == player.tickCount) return s;
         boolean fresh = s.tick == Integer.MIN_VALUE || player.tickCount - s.tick > 5;
         s.tick = player.tickCount;
-        SubLevels.Space found = find(player);
-        if (found.isWorld() && !s.space.isWorld() && s.space.valid() && !player.onGround()
-                && player.tickCount - s.lastOn <= HOLD_TICKS) found = s.space.refresh();
-        if (!found.isWorld() && player.onGround()) s.lastOn = player.tickCount;
-        if (!found.same(s.space) && strm.touchnmotion.DebugLog.decisions())
-            LOGGER.info("[Anchor] {} stands on {}", player.getName().getString(), found.isWorld() ? "the world" : found);
+        SubLevels.Space found = support(player, s);
         if (found.isWorld()) {
             s.space = SubLevels.WORLD;
             s.local = null;
@@ -186,6 +181,16 @@ public final class Anchor {
         s.space = found;
         s.local = local;
         return s;
+    }
+
+    private static SubLevels.Space support(Player player, State s) {
+        SubLevels.Space found = find(player);
+        if (found.isWorld() && !s.space.isWorld() && s.space.valid() && !player.onGround()
+                && player.tickCount - s.lastOn <= HOLD_TICKS) found = s.space.refresh();
+        if (!found.isWorld() && player.onGround()) s.lastOn = player.tickCount;
+        if (!found.same(s.space) && strm.touchnmotion.DebugLog.decisions())
+            LOGGER.info("[Anchor] {} stands on {}", player.getName().getString(), found.isWorld() ? "the world" : found);
+        return found;
     }
 
     /**

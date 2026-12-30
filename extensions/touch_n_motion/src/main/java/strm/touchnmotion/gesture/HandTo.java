@@ -95,21 +95,15 @@ public final class HandTo extends Gesture {
         if (sight == null) return false;
         for (InteractionHand hand : InteractionHand.values()) {
             ItemStack stack = player.getItemInHand(hand);
-            int kind = -1;
-            Vec3 point = null;
-            if (sight instanceof EntityHitResult hit && hit.getEntity() instanceof ArmorStand
-                    && EMFCompatConfig.getBoolean(KEY_STAND, true)
-                    && (strm.touchnmotion.platform.Platform.isArmor(stack) || stack.isEmpty() && hand == InteractionHand.MAIN_HAND)) {
+            int kind;
+            Vec3 point;
+            if (sight instanceof EntityHitResult hit && canDress(hit, stack, hand)) {
                 kind = STAND;
                 point = hit.getLocation();
-            } else if (sight instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
-                    && hit.getDirection() == Direction.UP && EMFCompatConfig.getBoolean(KEY_SEEDS, true)
-                    && stack.getItem() instanceof BlockItem seed && plants(seed)
-                    && seed.getBlock().defaultBlockState().canSurvive(player.level(), hit.getBlockPos().above())
-                    && player.level().getBlockState(hit.getBlockPos().above()).isAir()) {
+            } else if (sight instanceof BlockHitResult hit && canPlant(player, hit, stack)) {
                 kind = SEED;
                 point = hit.getLocation();
-            }
+            } else continue;
             if (kind < 0) continue;
             if (!play.acted) {
                 // Where another player's seed will show when it has gone in.
@@ -121,6 +115,20 @@ public final class HandTo extends Gesture {
             return true;
         }
         return false;
+    }
+
+    private static boolean canDress(EntityHitResult hit, ItemStack stack, InteractionHand hand) {
+        return hit.getEntity() instanceof ArmorStand
+                && EMFCompatConfig.getBoolean(KEY_STAND, true)
+                && (strm.touchnmotion.platform.Platform.isArmor(stack) || stack.isEmpty() && hand == InteractionHand.MAIN_HAND);
+    }
+
+    private static boolean canPlant(AbstractClientPlayer player, BlockHitResult hit, ItemStack stack) {
+        return hit.getType() == HitResult.Type.BLOCK
+                && hit.getDirection() == Direction.UP && EMFCompatConfig.getBoolean(KEY_SEEDS, true)
+                && stack.getItem() instanceof BlockItem seed && plants(seed)
+                && seed.getBlock().defaultBlockState().canSurvive(player.level(), hit.getBlockPos().above())
+                && player.level().getBlockState(hit.getBlockPos().above()).isAir();
     }
 
     public static boolean plants(BlockItem seed) {

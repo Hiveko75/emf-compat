@@ -57,27 +57,7 @@ public final class BraceSteps {
         double dt = s.clock.tick();
         if (dt >= 0) {
             if (!still || effort < .05f) stride.settle(dt, .12);
-            else {
-                // A teleport or changed support must not reuse the stance from a
-                // previous broad floor on a fence or over empty space.
-                for (int i = 0; i < 2; i++) if (stride.feet[i].lengthSquared() > .001f
-                        && !Stride.level(player, frame, legs[i], new Vector3f(), stride.feet[i])) {
-                    stride.feet[i].zero();
-                    if (stride.stepping == i) stride.stepping = -1;
-                }
-                if (stride.stepping < 0) for (int i = 0; i < 2; i++) {
-                    Vector3f target = i == 0 ? right : left;
-                    if (target.distanceSquared(stride.feet[i]) > .09f
-                            && Stride.level(player, frame, legs[i], stride.feet[i], target)) {
-                        stride.begin(i, target);
-                        break;
-                    }
-                }
-                if (stride.stepping >= 0) {
-                    if (!Stride.level(player, frame, legs[stride.stepping], stride.start, stride.end)) stride.stepping = -1;
-                    else stride.advance(dt, .32f);
-                }
-            }
+            else brace(stride, player, frame, legs, right, left, dt);
         }
         Vector3f[] soles = stride.drawn(.45f);
         Vector3f r = soles[0], l = soles[1];
@@ -86,6 +66,28 @@ public final class BraceSteps {
         if (DebugLog.trace() && s.tracePace.due(100_000_000L)) {
             trace.info("[{}] still={} effort={} step={} progress={} right={} left={}",
                 label, still, effort, stride.stepping, stride.progress, r, l);
+        }
+    }
+
+    private static void brace(Stride stride, AbstractClientPlayer player, IKFrame frame, ModelPart[] legs, Vector3f right, Vector3f left, double dt) {
+        // A teleport or changed support must not reuse the stance from a
+        // previous broad floor on a fence or over empty space.
+        for (int i = 0; i < 2; i++) if (stride.feet[i].lengthSquared() > .001f
+                && !Stride.level(player, frame, legs[i], new Vector3f(), stride.feet[i])) {
+            stride.feet[i].zero();
+            if (stride.stepping == i) stride.stepping = -1;
+        }
+        if (stride.stepping < 0) for (int i = 0; i < 2; i++) {
+            Vector3f target = i == 0 ? right : left;
+            if (target.distanceSquared(stride.feet[i]) > .09f
+                    && Stride.level(player, frame, legs[i], stride.feet[i], target)) {
+                stride.begin(i, target);
+                break;
+            }
+        }
+        if (stride.stepping >= 0) {
+            if (!Stride.level(player, frame, legs[stride.stepping], stride.start, stride.end)) stride.stepping = -1;
+            else stride.advance(dt, .32f);
         }
     }
 

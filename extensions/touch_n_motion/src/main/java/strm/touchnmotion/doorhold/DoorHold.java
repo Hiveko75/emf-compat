@@ -92,8 +92,7 @@ public final class DoorHold implements InteractionProvider {
     @Override
     public void collect(InteractionContext context, List<Candidate> out) {
         AbstractClientPlayer player = context.player();
-        if (!player.onGround() || player.isPassenger() || player.isSleeping()
-                || (player.getPose() != Pose.STANDING && player.getPose() != Pose.CROUCHING)) {
+        if (unavailable(player)) {
             context.decide("off:state");
             return;
         }
@@ -109,9 +108,7 @@ public final class DoorHold implements InteractionProvider {
             BlockPos feet = BlockPos.containing(at.x, at.y + 1e-3, at.z);
             for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-1, 0, -1), feet.offset(1, 0, 1))) {
                 BlockState block = player.level().getBlockState(pos);
-                if (!(block.getBlock() instanceof DoorBlock door) || !door.type().canOpenByHand()
-                        || block.getValue(DoorBlock.HALF) != DoubleBlockHalf.LOWER) continue;
-                if (Math.abs(at.x - (pos.getX() + 0.5)) > DOORWAY || Math.abs(at.z - (pos.getZ() + 0.5)) > DOORWAY) continue;
+                if (!withinDoorway(block, at, pos)) continue;
                 Vec3 grip = space.toWorld(doorGrip(player.level(), at, pos.immutable(), block));
                 if (!Visibility.visible(player, pos, grip)) continue;
                 boolean isRight = Body.model(frame, grip).x < 0;
@@ -134,6 +131,22 @@ public final class DoorHold implements InteractionProvider {
                 }
             }
         }
+        submit(context, out, right, left, rightPoint, leftPoint, rightSpace, leftSpace, rightTarget, leftTarget);
+    }
+
+    private static boolean unavailable(AbstractClientPlayer player) {
+        return !player.onGround() || player.isPassenger() || player.isSleeping()
+                || (player.getPose() != Pose.STANDING && player.getPose() != Pose.CROUCHING);
+    }
+
+    private static boolean withinDoorway(BlockState block, Vec3 at, BlockPos pos) {
+        if (!(block.getBlock() instanceof DoorBlock door) || !door.type().canOpenByHand()
+                || block.getValue(DoorBlock.HALF) != DoubleBlockHalf.LOWER) return false;
+        if (Math.abs(at.x - (pos.getX() + 0.5)) > DOORWAY || Math.abs(at.z - (pos.getZ() + 0.5)) > DOORWAY) return false;
+        return true;
+    }
+
+    private void submit(InteractionContext context, List<Candidate> out, IKResult right, IKResult left, Vec3 rightPoint, Vec3 leftPoint, SubLevels.Space rightSpace, SubLevels.Space leftSpace, Object rightTarget, Object leftTarget) {
         if (rightPoint != null) HandContacts.remember(context, id(), Effector.RIGHT_ARM, rightPoint, rightSpace);
         if (leftPoint != null) HandContacts.remember(context, id(), Effector.LEFT_ARM, leftPoint, leftSpace);
         if (right != null) out.add(Candidate.single(id(), Category.USE, PRIORITY, 1f, TIMING, Effector.RIGHT_ARM,

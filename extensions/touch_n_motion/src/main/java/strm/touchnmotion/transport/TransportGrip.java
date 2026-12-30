@@ -88,7 +88,7 @@ public final class TransportGrip implements InteractionProvider {
         s.frame = context.frame();
         s.active = false;
         s.helper = false;
-        if (p.isPassenger() || !p.onGround() || p.isSleeping() || p.isSwimming() || p.isFallFlying() || p.isUsingItem() || strm.touchnmotion.platform.Platform.swinging(p)) {
+        if (unavailable(p)) {
             release(s, context.now());
             context.decide("off:pose");
             return;
@@ -96,6 +96,35 @@ public final class TransportGrip implements InteractionProvider {
         var spaces = SubLevels.around(p.level(), p.getBoundingBox().inflate(1.2));
         s.deck = SupportSearch.deck(p, spaces);
         if (s.deck == null) { release(s, context.now()); s.craft = null; context.decide("off:no-deck"); return; }
+        sampleMotion(p, s);
+        if (s.motion.warped) { release(s, context.now()); context.decide("off:warp"); return; }
+        updateLoad(context, s);
+        updateRopes(context, s, spaces);
+        boolean onChange = EMFCompatConfig.getBoolean(KEY_ACCELERATION, true);
+        boolean calm = isCalm(context, s, onChange);
+        if (s.primary != null && calm && context.now() - s.heldSince > MIN_HOLD_NANOS) {
+            release(s, context.now());
+            context.decide("off:steady");
+            return;
+        }
+        seekSupport(context, s, spaces, onChange);
+        if (s.primary == null) return;
+        // Calm for a second already: the hand is offered with a slow fade, so letting go is gentle.
+        boolean settling = onChange && context.now() - s.calmSince > 1_000_000_000L;
+        offer(context, out, s.hand, s.primary, settling);
+        s.active = true;
+        // The helper is requested only after the primary palm actually touches.
+        // Keep it through small load changes instead of alternating both hands.
+        Effector other = seekHelper(context, s, spaces);
+        if (s.other != null) { offer(context, out, other, s.other, settling); s.helper = true; }
+        context.decide((s.helper ? "two-hands" : s.gap < .08 ? "held" : "reaching") + (s.hand == Effector.RIGHT_ARM ? "-R" : "-L"));
+    }
+
+    private static boolean unavailable(AbstractClientPlayer p) {
+        return p.isPassenger() || !p.onGround() || p.isSleeping() || p.isSwimming() || p.isFallFlying() || p.isUsingItem() || strm.touchnmotion.platform.Platform.swinging(p);
+    }
+
+    private static void sampleMotion(AbstractClientPlayer p, State s) {
         var craft = s.deck.space();
         if (s.craft == null || !s.craft.same(craft)) {
             s.primary = s.other = null;
@@ -116,7 +145,10 @@ public final class TransportGrip implements InteractionProvider {
             s.previousLocal = local;
             s.localTick = p.tickCount;
         }
-        if (s.motion.warped) { release(s, context.now()); context.decide("off:warp"); return; }
+    }
+
+    private static void updateLoad(InteractionContext context, State s) {
+        var p = context.player();
         Vector3d acceleration = s.motion.acceleration;
         Vec3 base = p.position(), end = base.add(acceleration.x, 0, acceleration.z);
         Vector3f force = Body.model(context.frame(), end).sub(Body.model(context.frame(), base)).div(16);
@@ -124,40 +156,50 @@ public final class TransportGrip implements InteractionProvider {
         s.load += (wanted - s.load) * Smoothing.follow(context.dt(), .16);
         if (force.lengthSquared() > 1e-6) force.normalize();
         s.force.lerp(force, Smoothing.follow(context.dt(), .18));
+    }
+
+    private static void updateRopes(InteractionContext context, State s, List<SubLevels.Space> spaces) {
+        var p = context.player();
         float ropeWanted = s.primary != null && s.primary.rope() != null ? 1 : 0;
         s.ropeBlend += (ropeWanted - s.ropeBlend) * Smoothing.follow(context.dt(), .2);
         if (s.primary != null && s.primary.rope() != null) {
-            if (s.ropeCrouching != p.isCrouching()) {
-                var next = AeronauticRopes.find(p, s.frame, spaces, s.hand == Effector.RIGHT_ARM);
-                if (next != null) s.primary.rope().retarget(next.rope());
-                if (s.other != null && s.other.rope() != null) {
-                    var second = AeronauticRopes.find(p, s.frame, spaces, s.hand != Effector.RIGHT_ARM, -.1);
-                    if (second != null) s.other.rope().retarget(second.rope());
-                }
-                s.ropeCrouching = p.isCrouching();
-            }
+            retargetRopes(p, s, spaces);
             s.primary.rope().advance(context.dt());
             if (s.other != null && s.other.rope() != null) s.other.rope().advance(context.dt());
         }
         if (s.primary != null && (!free(p, s.hand) || !SupportSearch.valid(p, s.frame, s.primary, s.hand == Effector.RIGHT_ARM))) {
             release(s, context.now());
         }
+    }
+
+    private static void retargetRopes(AbstractClientPlayer p, State s, List<SubLevels.Space> spaces) {
+        if (s.ropeCrouching != p.isCrouching()) {
+            var next = AeronauticRopes.find(p, s.frame, spaces, s.hand == Effector.RIGHT_ARM);
+            if (next != null) s.primary.rope().retarget(next.rope());
+            if (s.other != null && s.other.rope() != null) {
+                var second = AeronauticRopes.find(p, s.frame, spaces, s.hand != Effector.RIGHT_ARM, -.1);
+                if (second != null) s.other.rope().retarget(second.rope());
+            }
+            s.ropeCrouching = p.isCrouching();
+        }
+    }
+
+    private static boolean isCalm(InteractionContext context, State s, boolean onChange) {
         // Over half a second: Sable's tick pose jumps now and then, a single tick of a few blocks a
         // second squared on a craft holding its course; a real change of speed or way lasts seconds.
-        s.change += (acceleration.length() - s.change) * Smoothing.follow(context.dt(), .5);
+        s.change += (s.motion.acceleration.length() - s.change) * Smoothing.follow(context.dt(), .5);
         double change = s.change;
-        boolean onChange = EMFCompatConfig.getBoolean(KEY_ACCELERATION, true);
         if (change > CALM_ACCELERATION || s.calmSince == 0) s.calmSince = context.now();
         boolean calm = onChange && context.now() - s.calmSince > CALM_NANOS;
         if (EMFCompatConfig.getBoolean(KEY_TRACE, false) && s.accelPace.due(250_000_000L))
             org.slf4j.LoggerFactory.getLogger("EMFCompatTransport").info("[TransportAcceleration] change={} speed={} calm={}s held={}",
                     DebugLog.r2(change), DebugLog.r2(s.motion.speed), DebugLog.r2((context.now() - s.calmSince) / 1e9), s.primary != null);
-        if (s.primary != null && calm && context.now() - s.heldSince > MIN_HOLD_NANOS) {
-            release(s, context.now());
-            context.decide("off:steady");
-            return;
-        }
-        boolean braceWanted = onChange ? change > GRIP_ACCELERATION : s.motion.speed > .15 || s.load > .08;
+        return calm;
+    }
+
+    private static void seekSupport(InteractionContext context, State s, List<SubLevels.Space> spaces, boolean onChange) {
+        var p = context.player();
+        boolean braceWanted = onChange ? s.change > GRIP_ACCELERATION : s.motion.speed > .15 || s.load > .08;
         if (s.primary == null && context.now() >= s.releaseUntil && context.now() >= s.searchAt && braceWanted) {
             s.searchAt = context.now() + 180_000_000L;
             choose(p, s, spaces);
@@ -170,25 +212,25 @@ public final class TransportGrip implements InteractionProvider {
                     s.frame.jointWorld(new Vector3f(-5, 2, 0)));
             }
             context.decide(onChange && !braceWanted ? "off:steady" : "off:no-support");
-            return;
         }
-        // Calm for a second already: the hand is offered with a slow fade, so letting go is gentle.
-        boolean settling = onChange && context.now() - s.calmSince > 1_000_000_000L;
-        offer(context, out, s.hand, s.primary, settling);
-        s.active = true;
-        // The helper is requested only after the primary palm actually touches.
-        // Keep it through small load changes instead of alternating both hands.
+    }
+
+    private static Effector seekHelper(InteractionContext context, State s, List<SubLevels.Space> spaces) {
+        var p = context.player();
         boolean helperWanted = s.gap < .08f && (s.load > (s.other == null ? .65f : .4f));
         Effector other = s.hand.other();
-        if (s.other != null && (!helperWanted || !free(p, other) || !SupportSearch.valid(p, s.frame, s.other, other == Effector.RIGHT_ARM))) s.other = null;
+        if (s.other != null && (!helperWanted || !validHelper(p, s, other))) s.other = null;
         if (helperWanted && s.other == null && free(p, other) && context.now() >= s.helperAt) {
             s.helperAt = context.now() + 200_000_000L;
             var c = s.primary.rope() != null ? AeronauticRopes.find(p, s.frame, spaces, other == Effector.RIGHT_ARM, -.1)
                     :SupportSearch.find(p, s.frame, spaces, other == Effector.RIGHT_ARM);
             if (c != null && c.world().distanceTo(s.primary.world()) > .16) s.other = c;
         }
-        if (s.other != null) { offer(context, out, other, s.other, settling); s.helper = true; }
-        context.decide((s.helper ? "two-hands" : s.gap < .08 ? "held" : "reaching") + (s.hand == Effector.RIGHT_ARM ? "-R" : "-L"));
+        return other;
+    }
+
+    private static boolean validHelper(AbstractClientPlayer p, State s, Effector other) {
+        return free(p, other) && SupportSearch.valid(p, s.frame, s.other, other == Effector.RIGHT_ARM);
     }
     /**
      * The hand for a support, as for buttons and levers ({@link Handedness}): the main one, or with

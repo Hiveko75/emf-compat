@@ -108,11 +108,7 @@ public final class WallHand implements InteractionProvider {
         Contact frontRight = rightFree ? ahead(player, frame, RIGHT_SHOULDER) : null;
         Contact frontLeft = leftFree ? ahead(player, frame, LEFT_SHOULDER) : null;
         if (frontRight != null || frontLeft != null) {
-            Map<Effector, float[]> aims = new EnumMap<>(Effector.class);
-            if (frontRight != null) { aims.put(Effector.RIGHT_ARM, angles(frontRight)); remember(context, Effector.RIGHT_ARM, frontRight); }
-            if (frontLeft != null) { aims.put(Effector.LEFT_ARM, angles(frontLeft)); remember(context, Effector.LEFT_ARM, frontLeft); }
-            out.add(Candidate.of(id(), Category.PASSIVE, PRIORITY, 1f, TIMING, aims).withTarget(java.util.List.of(frontRight == null ? "none" : frontRight.target, frontLeft == null ? "none" : frontLeft.target)));
-            context.decide(aims.size() == 2 ? "front" : "front-corner");
+            offerFront(context, out, frontRight, frontLeft);
             return;
         }
         Contact right = rightFree ? beside(player, frame, RIGHT_SHOULDER, -1f) : null;
@@ -128,6 +124,14 @@ public final class WallHand implements InteractionProvider {
         } else {
             context.decide("none");
         }
+    }
+
+    private void offerFront(InteractionContext context, List<Candidate> out, Contact frontRight, Contact frontLeft) {
+        Map<Effector, float[]> aims = new EnumMap<>(Effector.class);
+        if (frontRight != null) { aims.put(Effector.RIGHT_ARM, angles(frontRight)); remember(context, Effector.RIGHT_ARM, frontRight); }
+        if (frontLeft != null) { aims.put(Effector.LEFT_ARM, angles(frontLeft)); remember(context, Effector.LEFT_ARM, frontLeft); }
+        out.add(Candidate.of(id(), Category.PASSIVE, PRIORITY, 1f, TIMING, aims).withTarget(java.util.List.of(frontRight == null ? "none" : frontRight.target, frontLeft == null ? "none" : frontLeft.target)));
+        context.decide(aims.size() == 2 ? "front" : "front-corner");
     }
 
     private static boolean free(AbstractClientPlayer player, boolean right) {

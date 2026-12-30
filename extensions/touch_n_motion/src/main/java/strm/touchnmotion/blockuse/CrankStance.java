@@ -49,24 +49,7 @@ public final class CrankStance {
                 s.activity = s.load = 0;
             } else {
                 s.activity += (s.turning && owned > .5f ? 1 - s.activity : -s.activity) * Smoothing.follow(dt, .18);
-                boolean turning = s.activity > .15f;
-                if (stride.stepping < 0) {
-                    for (int i = 0; i < 2; i++) {
-                        Vector3f desired = CrankStanceMath.stance(i == 0, s.player.isCrouching(), s.direction, turning);
-                        if (desired.distanceSquared(stride.feet[i]) > .01f
-                                && Stride.level(s.player, s.space, legs[i], stride.feet[i], desired)) {
-                            stride.begin(i, desired);
-                            break;
-                        }
-                    }
-                }
-                if (stride.stepping >= 0) {
-                    // Recheck the landing before lifting: a changed block cancels the step.
-                    if (!Stride.level(s.player, s.space, legs[stride.stepping], stride.start, stride.end)) {
-                        stride.feet[stride.stepping].set(stride.start);
-                        stride.stepping = -1;
-                    } else stride.advance(dt, .32f);
-                }
+                step(s, legs, dt);
                 float desiredLoad = s.angle == null ? 0 : s.activity * s.direction * (float) Math.sin(Math.toRadians(s.angle)) * .7f;
                 s.load += (desiredLoad - s.load) * Smoothing.follow(dt, .18);
             }
@@ -82,5 +65,27 @@ public final class CrankStance {
                     s.turning, s.direction, s.activity, stride.stepping, stride.progress, r, l, s.load);
         }
         return s.load;
+    }
+
+    private static void step(State s, ModelPart[] legs, double dt) {
+        Stride stride = s.stride;
+        boolean turning = s.activity > .15f;
+        if (stride.stepping < 0) {
+            for (int i = 0; i < 2; i++) {
+                Vector3f desired = CrankStanceMath.stance(i == 0, s.player.isCrouching(), s.direction, turning);
+                if (desired.distanceSquared(stride.feet[i]) > .01f
+                        && Stride.level(s.player, s.space, legs[i], stride.feet[i], desired)) {
+                    stride.begin(i, desired);
+                    break;
+                }
+            }
+        }
+        if (stride.stepping >= 0) {
+            // Recheck the landing before lifting: a changed block cancels the step.
+            if (!Stride.level(s.player, s.space, legs[stride.stepping], stride.start, stride.end)) {
+                stride.feet[stride.stepping].set(stride.start);
+                stride.stepping = -1;
+            } else stride.advance(dt, .32f);
+        }
     }
 }

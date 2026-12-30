@@ -95,21 +95,38 @@ public final class ContainerSearch extends Gesture {
         open.lookedAt = now;
         AbstractClientPlayer player = context.player();
         Boolean menu = menu(player);
-        // The block the screen is of when that is known; else the one under the crosshair.
-        BlockPos pos = Boolean.FALSE.equals(menu) ? null : strm.touchnmotion.net.Inputs.menuPos(player);
-        if (pos == null && !Boolean.FALSE.equals(menu)) pos = looked(player);
-        if (pos != null && (!opened(player, pos) || !Boolean.TRUE.equals(menu) && another(player, pos) || !claim(player, pos, menu != null, now))) pos = null;
+        BlockPos pos = findOpen(player, menu, now);
         if (pos != null) open.seenAt = now;
         // The one it started with is kept while it stays open: with its screen up wherever the eyes
         // wander inside it, on a guess only for a glance away.
-        if (open.pos != null && play.playing && pos == null && opened(player, open.pos)
-                && (menu != null ? menu : now - open.seenAt < AWAY_NANOS)
-                && player.getEyePosition().distanceTo(Vec3.atCenterOf(open.pos)) < REACH + 1
-                && (Boolean.TRUE.equals(menu) || !another(player, open.pos)) && claim(player, open.pos, menu != null, now)) pos = open.pos;
+        if (pos == null && keepOpen(play, open, player, menu, now)) pos = open.pos;
         open.open = pos != null;
         if (pos == null) return;
         if (!pos.equals(open.pos)) { open.contents = null; open.actedAt = 0; }
         open.pos = pos;
+        trackActions(player, open, now);
+        if (!play.playing && !play.pending && isEnabled()) {
+            Play started = trigger(player, 0, Vec3.atCenterOf(pos));
+            started.right = Body.right(player, true);
+        }
+    }
+
+    private static BlockPos findOpen(AbstractClientPlayer player, Boolean menu, long now) {
+        // The block the screen is of when that is known; else the one under the crosshair.
+        BlockPos pos = Boolean.FALSE.equals(menu) ? null : strm.touchnmotion.net.Inputs.menuPos(player);
+        if (pos == null && !Boolean.FALSE.equals(menu)) pos = looked(player);
+        if (pos != null && (!opened(player, pos) || !Boolean.TRUE.equals(menu) && another(player, pos) || !claim(player, pos, menu != null, now))) pos = null;
+        return pos;
+    }
+
+    private static boolean keepOpen(Play play, Open open, AbstractClientPlayer player, Boolean menu, long now) {
+        return open.pos != null && play.playing && opened(player, open.pos)
+                && (menu != null ? menu : now - open.seenAt < AWAY_NANOS)
+                && player.getEyePosition().distanceTo(Vec3.atCenterOf(open.pos)) < REACH + 1
+                && (Boolean.TRUE.equals(menu) || !another(player, open.pos)) && claim(player, open.pos, menu != null, now);
+    }
+
+    private static void trackActions(AbstractClientPlayer player, Open open, long now) {
         if (player == Minecraft.getInstance().player && strm.touchnmotion.platform.Platform.screen() instanceof AbstractContainerScreen<?> screen) {
             var slots = screen.getMenu().slots;
             java.util.List<net.minecraft.world.item.ItemStack> current = new java.util.ArrayList<>();
@@ -123,10 +140,6 @@ public final class ContainerSearch extends Gesture {
             open.heardActions = heard;
         } else {
             open.heardActions = -1;
-        }
-        if (!play.playing && !play.pending && isEnabled()) {
-            Play started = trigger(player, 0, Vec3.atCenterOf(pos));
-            started.right = Body.right(player, true);
         }
     }
 
@@ -252,7 +265,7 @@ public final class ContainerSearch extends Gesture {
         Vec3 along = new Vec3(-side.z, 0, side.x);
         boolean right = play.right;
         // In it: round and round, and a dip every second or so as something is taken hold of.
-        boolean local = (play.player == Minecraft.getInstance().player || strm.touchnmotion.net.Inputs.menuActions(play.player) >= 0) && on(KEY_SLOTS);
+        boolean local = knowsActions(play.player);
         float elapsed = open.actedAt == 0 ? 10f : (System.nanoTime() - open.actedAt) * 1e-9f;
         float activity = local ? bell(elapsed, .12f, .65f, 1.15f) : .35f;
         double turn = (local ? Math.min(elapsed, 1.15f) : play.held) * 2.3, beat = (play.held % 1.25f) / 1.25f;
@@ -262,14 +275,18 @@ public final class ContainerSearch extends Gesture {
         Vec3 rim = middle.add(0, .46, 0).add(side.scale(.42)).add(along.scale(right ? .3 : -.3));
         BlockState state = play.player.level().getBlockState(open.pos);
         boolean front = state.hasProperty(BarrelBlock.FACING) && state.getValue(BarrelBlock.FACING).getAxis().isHorizontal();
-        if (state.hasProperty(BarrelBlock.FACING)) {
+        if (front) {
             var face = state.getValue(BarrelBlock.FACING);
-            if (face.getAxis().isHorizontal()) {
-                Vec3 normal = Vec3.atLowerCornerOf(face.getNormal()), tangent = new Vec3(-normal.z, 0, normal.x);
-                inside = middle.add(normal.scale(.43 - .12 * dip)).add(tangent.scale(.08 * Math.sin(turn) * activity));
-                rim = middle.add(normal.scale(.52)).add(tangent.scale(right ? .3 : -.3)).add(0, -.15, 0);
-            }
+            Vec3 normal = Vec3.atLowerCornerOf(face.getNormal()), tangent = new Vec3(-normal.z, 0, normal.x);
+            inside = middle.add(normal.scale(.43 - .12 * dip)).add(tangent.scale(.08 * Math.sin(turn) * activity));
+            rim = middle.add(normal.scale(.52)).add(tangent.scale(right ? .3 : -.3)).add(0, -.15, 0);
         }
+        reachInside(play, phase, out, in, turn, dip, inside, rim, front);
+    }
+
+    private static void reachInside(Play play, float phase, BodyPose out, float in, double turn, double dip,
+                                    Vec3 inside, Vec3 rim, boolean front) {
+        boolean right = play.right;
         out.hand(right, model(play, inside), in);
         out.hand(!right, model(play, rim), in);
         // A front opening is worked from its face; bending over it would put the head through the barrel.
@@ -284,5 +301,9 @@ public final class ContainerSearch extends Gesture {
         out.apart = phase > .04f && phase < HOLD + .2f;
         AnimalCare.foot(out, right, 1.1f, .7f, .5f);
         out.letGo = .92f;
+    }
+
+    private static boolean knowsActions(AbstractClientPlayer player) {
+        return (player == Minecraft.getInstance().player || strm.touchnmotion.net.Inputs.menuActions(player) >= 0) && on(KEY_SLOTS);
     }
 }

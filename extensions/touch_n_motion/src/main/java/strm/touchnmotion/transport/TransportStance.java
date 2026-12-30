@@ -30,43 +30,11 @@ public final class TransportStance {
                Function<String, ModelPart> parts, Vector3f force, float load, float owned, boolean walking, float rope, boolean rightHand, boolean helper, net.minecraft.world.phys.Vec3 grip) {
         ModelPart[] legs = {parts.apply("right_leg"), parts.apply("left_leg")};
         if (space == null || legs[0] == null || legs[1] == null) return;
-        Vector3f[] feet = stride.feet;
+
         float counter = EMFState.getFrameCounter();
         double dt = clock.tick(counter, System.nanoTime());
         if (dt >= 0) {
-            // The deck under the feet only changes when the player moves on it: until then a foot
-            // checked once is answered from the list, not by 27 rays again each frame.
-            if (deck == null || !checkedAt.same(player, deck.space(), System.nanoTime(), CHECKED_NANOS)) checked.clear();
-            stanceWeight += (owned - stanceWeight) * Smoothing.follow(dt, .16);
-            boolean enabled = deck != null && player.onGround() && !player.isPassenger() && !walking && owned > .7f;
-            boolean planted = enabled && safe(player, space, deck, legs[rightHand ? 1 : 0], feet[rightHand ? 1 : 0], feet[rightHand ? 1 : 0]);
-            boolean edge = enabled && rope > .7f && grip != null && overEdge(player, space, deck, grip, ropeLift > .1f);
-            float wantedLift = RopePoseMath.edgeLift(enabled, planted, edge, player.isCrouching(), helper) * rope * owned;
-            boolean lower = false;
-            if (!enabled) stride.settle(dt, .14);
-            else {
-                for (int i = 0; i < 2; i++) if (!safe(player, space, deck, legs[i], new Vector3f(), feet[i])) {
-                    feet[i].zero();
-                    if (stride.stepping == i) stride.stepping = -1;
-                }
-                if (stride.stepping < 0) for (int i = 0; i < 2; i++) {
-                    // A held cord has a settled stance. Circular acceleration must not restart steps.
-                    Vector3f target = (rope > .7f ? RopePoseMath.foot(i == 0) : BraceMath.foot(i == 0, force, load)).mul(owned);
-                    if (target.distanceSquared(feet[i]) > .12f && safe(player, space, deck, legs[i], feet[i], target)) {
-                        if (i != (rightHand ? 0 : 1) && ropeLift > .03f) { lower = true; break; }
-                        stride.begin(i, target);
-                        break;
-                    }
-                }
-                if (stride.stepping >= 0) {
-                    if (!safe(player, space, deck, legs[stride.stepping], stride.start, stride.end)) stride.stepping = -1;
-                    else stride.advance(dt, .32f);
-                }
-            }
-            int step = stride.stepping;
-            if (lower || step >= 0 && step != (rightHand ? 0 : 1)) wantedLift = 0;
-            if (step >= 0 && step != (rightHand ? 0 : 1)) ropeLift = 0; // Other foot is stepping: this sole stays planted.
-            ropeLift += (wantedLift - ropeLift) * Smoothing.follow(dt, .14);
+            update(player, space, deck, legs, force, load, owned, walking, rope, rightHand, helper, grip, dt);
         }
         Vector3f[] soles = stride.drawn(player.isCrouching() ? .2f : .4f);
         Vector3f r = soles[0], l = soles[1];
@@ -76,6 +44,70 @@ public final class TransportStance {
         PelvisFollow.step(parts, r, l, -twist, twist);
         Vector3f delta = Stride.hips(legs).sub(before);
         Stride.carry(parts, hip.sample(counter, System.nanoTime(), delta).sub(delta));
+    }
+
+    private void update(AbstractClientPlayer player, IKFrame space, SupportSearch.Deck deck, ModelPart[] legs,
+                        Vector3f force, float load, float owned, boolean walking, float rope, boolean rightHand,
+                        boolean helper, net.minecraft.world.phys.Vec3 grip, double dt) {
+        // The deck under the feet only changes when the player moves on it: until then a foot
+        // checked once is answered from the list, not by 27 rays again each frame.
+        if (deck == null || !checkedAt.same(player, deck.space(), System.nanoTime(), CHECKED_NANOS)) checked.clear();
+        stanceWeight += (owned - stanceWeight) * Smoothing.follow(dt, .16);
+        boolean enabled = deck != null && player.onGround() && !player.isPassenger() && !walking && owned > .7f;
+        int hand = rightHand ? 0 : 1;
+        float wantedLift = enabled ? lift(player, space, deck, legs[1 - hand], stride.feet[1 - hand], rope, grip, helper) * owned : 0;
+        boolean lower = false;
+        if (!enabled) stride.settle(dt, .14);
+        else {
+            checkFeet(player, space, deck, legs);
+            if (stride.stepping < 0) lower = begin(player, space, deck, legs, force, load, owned, rope, hand);
+            advance(player, space, deck, legs, dt);
+        }
+        settleLift(wantedLift, lower, hand, dt);
+    }
+
+    private float lift(AbstractClientPlayer player, IKFrame space, SupportSearch.Deck deck, ModelPart leg, Vector3f foot,
+                       float rope, net.minecraft.world.phys.Vec3 grip, boolean helper) {
+        boolean planted = safe(player, space, deck, leg, foot, foot);
+        boolean edge = rope > .7f && grip != null && overEdge(player, space, deck, grip, ropeLift > .1f);
+        return RopePoseMath.edgeLift(true, planted, edge, player.isCrouching(), helper) * rope;
+    }
+
+    private void checkFeet(AbstractClientPlayer player, IKFrame space, SupportSearch.Deck deck, ModelPart[] legs) {
+        Vector3f[] feet = stride.feet;
+        for (int i = 0; i < 2; i++) if (!safe(player, space, deck, legs[i], new Vector3f(), feet[i])) {
+            feet[i].zero();
+            if (stride.stepping == i) stride.stepping = -1;
+        }
+    }
+
+    private boolean begin(AbstractClientPlayer player, IKFrame space, SupportSearch.Deck deck, ModelPart[] legs,
+                          Vector3f force, float load, float owned, float rope, int hand) {
+        Vector3f[] feet = stride.feet;
+        for (int i = 0; i < 2; i++) {
+            // A held cord has a settled stance. Circular acceleration must not restart steps.
+            Vector3f target = (rope > .7f ? RopePoseMath.foot(i == 0) : BraceMath.foot(i == 0, force, load)).mul(owned);
+            if (target.distanceSquared(feet[i]) > .12f && safe(player, space, deck, legs[i], feet[i], target)) {
+                if (i != hand && ropeLift > .03f) return true;
+                stride.begin(i, target);
+                break;
+            }
+        }
+        return false;
+    }
+
+    private void advance(AbstractClientPlayer player, IKFrame space, SupportSearch.Deck deck, ModelPart[] legs, double dt) {
+        if (stride.stepping >= 0) {
+            if (!safe(player, space, deck, legs[stride.stepping], stride.start, stride.end)) stride.stepping = -1;
+            else stride.advance(dt, .32f);
+        }
+    }
+
+    void settleLift(float wantedLift, boolean lower, int hand, double dt) {
+        boolean otherStepping = stride.stepping >= 0 && stride.stepping != hand;
+        if (lower || otherStepping) wantedLift = 0;
+        if (otherStepping) ropeLift = 0;
+        ropeLift += (wantedLift - ropeLift) * Smoothing.follow(dt, .14);
     }
     /** Two short probes towards the held cord, in the supporting sub-level's space. */
     private static boolean overEdge(AbstractClientPlayer player, IKFrame frame, SupportSearch.Deck deck,

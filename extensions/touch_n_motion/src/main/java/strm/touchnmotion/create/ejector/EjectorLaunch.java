@@ -96,9 +96,8 @@ public final class EjectorLaunch {
         double dt = EntityStates.due(entry, now);
         if (dt < 0) return;
         State s = entry.value;
-        boolean on = EMFCompatConfig.getBoolean(KEY_ENABLED, true) && EMFCompatCore.isCompatEnabled()
-                && !EMFCompatCore.isLocalPlayerInFirstPerson(uuid);
-        boolean free = !player.isPassenger() && !player.isFallFlying() && !strm.touchnmotion.platform.Platform.inWater(player) && !player.isSleeping();
+        boolean on = enabled(uuid);
+        boolean free = available(player);
 
         BlockPos lid = on && free ? lid(player) : null;
         if (lid != null) {
@@ -106,6 +105,26 @@ public final class EjectorLaunch {
             s.lidAt = now;
         }
         MotionRuntime.Motion motion = MotionRuntime.get(uuid);
+        detectLaunch(player, s, motion, now, on, free);
+        endFlight(player, s, now, on, free);
+        boolean braced = lid != null && player.onGround() && !s.thrown;
+        s.braced = braced;
+
+        blend(player, s, motion, braced, dt);
+
+        tracePhase(player, s, braced);
+    }
+
+    private static boolean enabled(UUID uuid) {
+        return EMFCompatConfig.getBoolean(KEY_ENABLED, true) && EMFCompatCore.isCompatEnabled()
+                && !EMFCompatCore.isLocalPlayerInFirstPerson(uuid);
+    }
+
+    private static boolean available(AbstractClientPlayer player) {
+        return !player.isPassenger() && !player.isFallFlying() && !strm.touchnmotion.platform.Platform.inWater(player) && !player.isSleeping();
+    }
+
+    private static void detectLaunch(AbstractClientPlayer player, State s, MotionRuntime.Motion motion, long now, boolean on, boolean free) {
         // The lid is "launching" for a few ticks only, and another player is drawn a few ticks
         // behind where the server has them: by the time they are seen in the air the lid is on
         // its way back. So the launch is remembered from when it was seen, not asked for at take-off.
@@ -116,20 +135,25 @@ public final class EjectorLaunch {
             s.thrown = true;
             s.thrownAt = now;
         }
+    }
+
+    private static void endFlight(AbstractClientPlayer player, State s, long now, boolean on, boolean free) {
         if (s.thrown) {
             double since = (now - s.thrownAt) / 1e9;
             if (!on || !free || since > LONGEST_SECONDS || (player.onGround() && since > TAKE_OFF_SECONDS)) s.thrown = false;
         }
-        boolean braced = lid != null && player.onGround() && !s.thrown;
-        s.braced = braced;
+    }
 
+    private static void blend(AbstractClientPlayer player, State s, MotionRuntime.Motion motion, boolean braced, double dt) {
         s.brace += ((braced ? 1f : 0f) - s.brace) * Smoothing.follow(dt, BRACE_SECONDS);
         s.drawn += ((braced && !player.isCrouching() ? 1f : 0f) - s.drawn) * Smoothing.follow(dt, BRACE_SECONDS);
         s.flight += ((s.thrown ? 1f : 0f) - s.flight) * Smoothing.follow(dt, s.thrown ? FLIGHT_IN : FLIGHT_OUT);
         float rise = s.thrown ? Mth.clamp(motion.vertical() / FULL_RISE, -1f, 1f) : s.rise;
         // Thrown this frame: up at once, not from wherever the last throw ended.
         s.rise = s.flight < 0.05f && s.thrown ? 1f : s.rise + (rise - s.rise) * Smoothing.follow(dt, RISE_SECONDS);
+    }
 
+    private static void tracePhase(AbstractClientPlayer player, State s, boolean braced) {
         String phase = s.thrown ? "thrown" : braced ? "brace" : "off";
         if (!phase.equals(s.logged)) {
             s.logged = phase;

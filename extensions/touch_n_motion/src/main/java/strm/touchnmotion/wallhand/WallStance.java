@@ -28,7 +28,7 @@ final class WallStance {
         if (space == null || legs[0] == null || legs[1] == null) return;
         boolean moving = strm.touchnmotion.interaction.Anchor.velocity(player).horizontalDistanceSqr() > .0004;
         boolean ground = enabled && player.onGround() && !player.isPassenger();
-        Vector3f[] feet = stride.feet;
+
         float counter = EMFState.getFrameCounter();
         double dt = clock.tick(counter, System.nanoTime());
         if (dt >= 0) {
@@ -36,41 +36,7 @@ final class WallStance {
             // Faded out to nothing worth a step: exactly none, so standing clear of walls asks nothing of the feet.
             if (requestedTurn == 0 && Math.abs(turn) < 1e-5f) turn = 0;
             if (!ground) stride.settle(dt, .12);
-            else {
-                Vector3f[] targets = new Vector3f[2];
-                for (int i = 0; i < 2; i++) {
-                    // A stable hip-width template, not the animated sole:
-                    // breathing and the end of a stride must not request new
-                    // alternating steps forever while the player stands still.
-                    Vector3f relative = new Vector3f(i == 0 ? -2 : 2, 0, 0);
-                    targets[i] = WallStanceMath.offset(relative, turn);
-                    // A foot asked to go nowhere needs no ground looked for: 27 rays a foot, every frame, saved.
-                    if (targets[i].lengthSquared() > 0 && !safe(player, space, legs[i], feet[i], targets[i])) targets[i].zero();
-                }
-                if (moving) {
-                    stride.stepping = -1;
-                    // Keep the pack's support foot. Only its swinging partner
-                    // changes placement; no second independent walking cycle.
-                    for (int i = 0; i < 2; i++) {
-                        float swing = i == 0 ? 1 - support : support;
-                        feet[i].lerp(targets[i].mul(swing), Smoothing.follow(dt, .10));
-                    }
-                } else {
-                    if (stride.stepping < 0) for (int i = 0; i < 2; i++) {
-                        if (targets[i].distanceSquared(feet[i]) > .09f
-                                && safe(player, space, legs[i], feet[i], targets[i])) {
-                            stride.begin(i, targets[i]);
-                            break;
-                        }
-                    }
-                    if (stride.stepping >= 0) {
-                        if (!safe(player, space, legs[stride.stepping], stride.start, stride.end)) {
-                            feet[stride.stepping].zero();
-                            stride.stepping = -1;
-                        } else stride.advance(dt, .28f);
-                    }
-                }
-            }
+            else plant(player, space, legs, moving, support, dt);
         }
         Vector3f[] soles = stride.drawn(player.isCrouching() ? .18f : .3f);
         Vector3f r = soles[0], l = soles[1];
@@ -86,6 +52,48 @@ final class WallStance {
             org.slf4j.LoggerFactory.getLogger("EMFCompatWallStance").info(
                     "[WallStance] moving={} turn={} step={} progress={} support={} right={} left={}",
                     moving, turn, stride.stepping, stride.progress, support, r, l);
+        }
+    }
+
+    private void plant(AbstractClientPlayer player, IKFrame space, ModelPart[] legs, boolean moving, float support, double dt) {
+        Vector3f[] feet = stride.feet;
+        Vector3f[] targets = new Vector3f[2];
+        for (int i = 0; i < 2; i++) {
+            // A stable hip-width template, not the animated sole:
+            // breathing and the end of a stride must not request new
+            // alternating steps forever while the player stands still.
+            Vector3f relative = new Vector3f(i == 0 ? -2 : 2, 0, 0);
+            targets[i] = WallStanceMath.offset(relative, turn);
+            // A foot asked to go nowhere needs no ground looked for: 27 rays a foot, every frame, saved.
+            if (targets[i].lengthSquared() > 0 && !safe(player, space, legs[i], feet[i], targets[i])) targets[i].zero();
+        }
+        if (moving) {
+            stride.stepping = -1;
+            // Keep the pack's support foot. Only its swinging partner
+            // changes placement; no second independent walking cycle.
+            for (int i = 0; i < 2; i++) {
+                float swing = i == 0 ? 1 - support : support;
+                feet[i].lerp(targets[i].mul(swing), Smoothing.follow(dt, .10));
+            }
+        } else {
+            stepAtWall(player, space, legs, targets, dt);
+        }
+    }
+
+    private void stepAtWall(AbstractClientPlayer player, IKFrame space, ModelPart[] legs, Vector3f[] targets, double dt) {
+        Vector3f[] feet = stride.feet;
+        if (stride.stepping < 0) for (int i = 0; i < 2; i++) {
+            if (targets[i].distanceSquared(feet[i]) > .09f
+                    && safe(player, space, legs[i], feet[i], targets[i])) {
+                stride.begin(i, targets[i]);
+                break;
+            }
+        }
+        if (stride.stepping >= 0) {
+            if (!safe(player, space, legs[stride.stepping], stride.start, stride.end)) {
+                feet[stride.stepping].zero();
+                stride.stepping = -1;
+            } else stride.advance(dt, .28f);
         }
     }
     private static boolean safe(AbstractClientPlayer player, IKFrame frame, ModelPart leg, Vector3f from, Vector3f to) {

@@ -74,33 +74,7 @@ public final class TouchNMotionHook extends EMFAnimationApi.EMFAnimationHook {
                 HorseFootGrounding.apply(uuid, parts::get);
                 return;
             }
-            boolean main = context.animatingModelRoot().isMainModel;
-            if (main) FootGrounding.recordAnimated(uuid, parts::get);
-            // The torso as the pack left it: what the cape is carried from - up to 1.21.10 the main model's only.
-            //? if <1.21.11 {
-            org.joml.Matrix4f packTorso = main ? strm.touchnmotion.cape.CapeAndElytra.packTorso(parts::get) : null;
-            //?} else {
-            /*org.joml.Matrix4f packTorso = strm.touchnmotion.cape.CapeAndElytra.packTorso(parts::get);
-            *///?}
-            // A model that is a copy of the player's has everything on it already, and doing it again would
-            // do it twice. A copy is known by the copy callback marking it, or - where the game hands the
-            // pose on to armour itself and no callback comes (1.21.1, a pack's armour models) - by coming
-            // in the very pose the player's was just drawn with.
-            if (main || !Posed.copied(uuid, parts::get)) applyAll(uuid, parts::get, player, main);
-            if (main) Posed.keep(uuid, parts::get);
-            // The cape and the wings go where the torso has been taken: of the main model first, then of whichever model has them.
-            strm.touchnmotion.cape.CapeAndElytra.follow(uuid, parts::get, main, packTorso);
-            //? if >=1.21.11 {
-            /*if (context.animatingModelRoot().isMainModel) Drawn.keep(uuid, parts::get);
-            *///?}
-            // From 1.21.11 on the outer layer is a child of its limb and moves with it.
-            //? if <1.21.11 {
-            for (String[] layer : LAYERS) {
-                ModelPart outer = parts.get(layer[0]);
-                ModelPart limb = parts.get(layer[1]);
-                if (outer != null && limb != null) PoseSnapshot.copy(limb, outer);
-            }
-            //?}
+            applyPlayer(context, uuid, Map<String, parts);
         } catch (Throwable t) {
             // A throw out of an animation hook makes EMF disable the model's animations for good.
             // Report once: silently swallowing this made visual tests exercise only the fallback.
@@ -111,41 +85,40 @@ public final class TouchNMotionHook extends EMFAnimationApi.EMFAnimationHook {
         }
     }
 
+    private static void applyPlayer(AnimationContext context, UUID uuid, Map<String, EMFModelPartVanilla> parts) {
+        boolean main = context.animatingModelRoot().isMainModel;
+        if (main) FootGrounding.recordAnimated(uuid, parts::get);
+        // The torso as the pack left it: what the cape is carried from - up to 1.21.10 the main model's only.
+        //? if <1.21.11 {
+        org.joml.Matrix4f packTorso = main ? strm.touchnmotion.cape.CapeAndElytra.packTorso(parts::get) : null;
+        //?} else {
+        /*org.joml.Matrix4f packTorso = strm.touchnmotion.cape.CapeAndElytra.packTorso(parts::get);
+        *///?}
+        // A model that is a copy of the player's has everything on it already, and doing it again would
+        // do it twice. A copy is known by the copy callback marking it, or - where the game hands the
+        // pose on to armour itself and no callback comes (1.21.1, a pack's armour models) - by coming
+        // in the very pose the player's was just drawn with.
+        if (main || !Posed.copied(uuid, parts::get)) applyAll(uuid, parts::get, true, main);
+        if (main) Posed.keep(uuid, parts::get);
+        // The cape and the wings go where the torso has been taken: of the main model first, then of whichever model has them.
+        strm.touchnmotion.cape.CapeAndElytra.follow(uuid, parts::get, main, packTorso);
+        //? if >=1.21.11 {
+        /*if (context.animatingModelRoot().isMainModel) Drawn.keep(uuid, parts::get);
+        *///?}
+        // From 1.21.11 on the outer layer is a child of its limb and moves with it.
+        //? if <1.21.11 {
+        for (String[] layer : LAYERS) {
+            ModelPart outer = parts.get(layer[0]);
+            ModelPart limb = parts.get(layer[1]);
+            if (outer != null && limb != null) PoseSnapshot.copy(limb, outer);
+        }
+        //?}
+    }
+
     @Override
     public void onBipedPoseCopyEnd(EMFBipedPose pose, HumanoidModel<?> model, boolean wasCancelledByHook) {
         try {
-            // The biped hook carries no state of its own; this copy belongs to the entity being
-            // rendered right now.
-            EMFEntityRenderState state = EMFState.state();
-            if (state == null) return;
-            UUID uuid = state.uuid();
-            if (uuid == null) return;
-            // Armour is only a player's concern here: nothing of ours is on any other biped.
-            if (!(state.emfEntity() instanceof Player drawn) || !strm.touchnmotion.interaction.DrawnEntities.inWorld(drawn)) return;
-            // In first person the copy is left as it comes - the main model's pose, ours in it - and is
-            // still a copy: a pack's armour model must not be posed over it (First Person Model draws it).
-            if (EMFCompatCore.isLocalPlayerInFirstPerson(uuid)) {
-                Posed.mark(uuid, model.body);
-                return;
-            }
-            //? if <1.21.11 {
-            applyAll(uuid, name -> switch (name) {
-                case "head" -> model.head;
-                case "hat" -> model.hat;
-                case "body" -> model.body;
-                case "right_arm" -> model.rightArm;
-                case "left_arm" -> model.leftArm;
-                case "right_leg" -> model.rightLeg;
-                case "left_leg" -> model.leftLeg;
-                default -> null;
-            }, true, false);
-            model.hat.copyFrom(model.head);
-            //?} else {
-            /*// From 1.21.11 on the pose EMF copies here already has what the hook did to the body
-            // drawn, so doing it again would do it twice: the copy gets the drawn pose itself.
-            Drawn.put(uuid, model);
-            *///?}
-            Posed.mark(uuid, model.body);
+            poseArmour(model);
         } catch (Throwable t) {
             // Same as above: never throw out of an EMF hook, and say so once.
             if (!armourFailureLogged) {
@@ -153,6 +126,41 @@ public final class TouchNMotionHook extends EMFAnimationApi.EMFAnimationHook {
                 LOGGER.warn("[TouchNMotion] failed to apply additive pose to the armour", t);
             }
         }
+    }
+
+    private static void poseArmour(HumanoidModel<?> model) {
+        // The biped hook carries no state of its own; this copy belongs to the entity being
+        // rendered right now.
+        EMFEntityRenderState state = EMFState.state();
+        if (state == null) return;
+        UUID uuid = state.uuid();
+        if (uuid == null) return;
+        // Armour is only a player's concern here: nothing of ours is on any other biped.
+        if (!(state.emfEntity() instanceof Player drawn) || !strm.touchnmotion.interaction.DrawnEntities.inWorld(drawn)) return;
+        // In first person the copy is left as it comes - the main model's pose, ours in it - and is
+        // still a copy: a pack's armour model must not be posed over it (First Person Model draws it).
+        if (EMFCompatCore.isLocalPlayerInFirstPerson(uuid)) {
+            Posed.mark(uuid, model.body);
+            return;
+        }
+        //? if <1.21.11 {
+        applyAll(uuid, name -> switch (name) {
+            case "head" -> model.head;
+            case "hat" -> model.hat;
+            case "body" -> model.body;
+            case "right_arm" -> model.rightArm;
+            case "left_arm" -> model.leftArm;
+            case "right_leg" -> model.rightLeg;
+            case "left_leg" -> model.leftLeg;
+            default -> null;
+        }, true, false);
+        model.hat.copyFrom(model.head);
+        //?} else {
+        /*// From 1.21.11 on the pose EMF copies here already has what the hook did to the body
+        // drawn, so doing it again would do it twice: the copy gets the drawn pose itself.
+        Drawn.put(uuid, model);
+        *///?}
+        Posed.mark(uuid, model.body);
     }
 
     /** What tells a copy of the player's model from a model with a pose of its own. */
@@ -257,16 +265,8 @@ public final class TouchNMotionHook extends EMFAnimationApi.EMFAnimationHook {
     }
 
     private static void applyAll(UUID uuid, Function<String, ModelPart> parts, boolean player, boolean mainModel) {
-        // A hat that hangs off the head (1.21.11 on) moves with it: to the features, which move a hat
-        // that is a part of its own beside the head, it is not there.
-        ModelPart headPart = parts.apply("head");
-        if (headPart != null && headPart.hasChild("hat")) {
-            Function<String, ModelPart> all = parts;
-            parts = name -> "hat".equals(name) ? null : all.apply(name);
-        }
-        var entity = EMFState.state();
-        net.minecraft.client.player.AbstractClientPlayer client = player && entity != null
-                && entity.emfEntity() instanceof net.minecraft.client.player.AbstractClientPlayer p ? p : null;
+        parts = withoutNestedHat(Function<String, parts);
+        var client = clientPlayer(player);
         if (client != null && strm.touchnmotion.compat.WholeBody.taken(client)) return;
         if (client != null && strm.touchnmotion.compat.WholeBody.seated(client)) {
             strm.touchnmotion.lookat.LookAt.apply(uuid, parts);
@@ -277,6 +277,23 @@ public final class TouchNMotionHook extends EMFAnimationApi.EMFAnimationHook {
         // What this mod did with the player this frame, for packs and other mods.
         if (player && mainModel) strm.touchnmotion.compat.PackStates.publish(uuid);
         if (before != null) strm.touchnmotion.compat.ParCoolActivity.after(client, parts, before);
+    }
+
+    private static Function<String, ModelPart> withoutNestedHat(Function<String, ModelPart> parts) {
+        // A hat that hangs off the head (1.21.11 on) moves with it: to the features, which move a hat
+        // that is a part of its own beside the head, it is not there.
+        ModelPart headPart = parts.apply("head");
+        if (headPart != null && headPart.hasChild("hat")) {
+            Function<String, ModelPart> all = parts;
+            parts = name -> "hat".equals(name) ? null : all.apply(name);
+        }
+        return parts;
+    }
+
+    private static net.minecraft.client.player.AbstractClientPlayer clientPlayer(boolean player) {
+        var entity = EMFState.state();
+        return player && entity != null
+                && entity.emfEntity() instanceof net.minecraft.client.player.AbstractClientPlayer p ? p : null;
     }
 
     private static void applyAllParts(UUID uuid, Function<String, ModelPart> parts, boolean player, boolean mainModel) {
