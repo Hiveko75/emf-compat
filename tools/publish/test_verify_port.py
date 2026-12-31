@@ -9,12 +9,12 @@ from verify_port import ESSENTIAL, PORT, verify_bundle
 LATE = "essential_emf_compat.essential.mixins.json"
 
 
-def fixture(mod=ESSENTIAL, *, omit=None, entries=None, version=None, classes=None):
+def fixture(mod=ESSENTIAL, *, omit=None, entries=None, version=None, classes=None, minecraft=None):
     data = io.BytesIO()
     release, game, name = PORT[mod]
     if entries is None:
         entries = [{"config": name, "environment": "client"}] if mod == ESSENTIAL else [name]
-    meta = {"id": mod, "version": version or release, "depends": {"minecraft": game}, "mixins": entries}
+    meta = {"id": mod, "version": version or release, "depends": {"minecraft": game if minecraft is None else minecraft}, "mixins": entries}
     config = {"package": "example", "client": ["Hook"] if classes is None else classes}
     with ZipFile(data, "w") as jar:
         jar.writestr("fabric.mod.json", json.dumps(meta))
@@ -32,6 +32,13 @@ class PortTest(unittest.TestCase):
         verify_bundle([fixture()], True)
         with self.assertRaisesRegex(ValueError, "unexpected"):
             verify_bundle([fixture("emf_compat_core")], True)
+
+    def test_motion_requires_exact_minecraft_pair(self):
+        mod = "touch_n_motion"
+        self.assertEqual(PORT[mod][1], ["26.4", "26.4.1"])
+        for target in ("26.4", "26.4.1", "~26.4", ["26.4", "26.4.1", "26.4.2"]):
+            with self.subTest(target=target), self.assertRaisesRegex(ValueError, "Minecraft target"):
+                verify_bundle([fixture(mod, minecraft=target)], False)
 
     def test_malformed_or_missing_configs(self):
         name = PORT[ESSENTIAL][2]

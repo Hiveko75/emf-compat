@@ -9,7 +9,7 @@ PORT = {
     "emf_compat_core": ("2.4.0+26.4", "~26.4", "emf_compat_core.mixins.json"),
     "emf_compat_not_enough_animations": ("1.2.1+26.4", "~26.4", "nea_emf_compat.client.mixins.json"),
     ESSENTIAL: ("1.0.1+26.4", "~26.4", "essential_emf_compat.client.mixins.json"),
-    "touch_n_motion": ("1.0.5+26.4", "26.4", "touch_n_motion.mixins.json"),
+    "touch_n_motion": ("1.0.5+26.4", ["26.4", "26.4.1"], "touch_n_motion.mixins.json"),
 }
 
 

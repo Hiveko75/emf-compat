@@ -107,7 +107,14 @@ processResources {
     inputs.properties values
     filteringCharset "UTF-8"
 
+    // Keep compilation on 26.4. Fabric treats an array as alternative exact versions.
+    def portTargets = n.motionPort ? ['26.4', '26.4.1'] : []
+    inputs.property 'portTargets', portTargets
     filesMatching("fabric.mod.json") {
+        if (portTargets) {
+            def targets = groovy.json.JsonOutput.toJson(portTargets)
+            filter { String line -> line.replace('"${minecraft_version}"', targets) }
+        }
         expand(values)
     }
     // A mixin whose target this version of the game no longer has is not listed.
