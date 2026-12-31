@@ -9,6 +9,6 @@ Unofficial Fabric port of [EMF Compat](https://github.com/victorkozhokin/emf-com
 
 Core, NEA and Touch ’n Motion retain their version numbers from hiveko.2. Replace the previous jars when upgrading. Install only the add-ons you use alongside Core and the matching Fabric dependencies. The standalone Essential 1.0.1 already contains the wing fix. Use only one copy.
 
-Touch ’n Motion declares Minecraft `26.4` exactly. Core, NEA and Essential declare `~26.4`, which includes 26.4.1.
+Touch ’n Motion now explicitly lists Minecraft 26.4 and 26.4.1. The previous jar required a dependency override on 26.4.1. Core, NEA and Essential retain their `~26.4` requirement.
 
 This is a GitHub pre-release. The combined bundle still needs in-game testing.
