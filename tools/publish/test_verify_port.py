@@ -30,6 +30,8 @@ class PortTest(unittest.TestCase):
     def test_complete_port_and_essential_only(self):
         verify_bundle([fixture(mod) for mod in PORT], False)
         verify_bundle([fixture()], True)
+        with self.assertRaisesRegex(ValueError, "unexpected"):
+            verify_bundle([fixture("emf_compat_core")], True)
 
     def test_malformed_or_missing_configs(self):
         name = PORT[ESSENTIAL][2]
