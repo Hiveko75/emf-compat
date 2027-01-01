@@ -1,7 +1,7 @@
 name: Release
 
 # Сборка всех артефактов и черновик GitHub Release.
-# Запуск: пуш тега v* (например v1.0.2) или вручную с указанием тега.
+# Запускайте вручную с указанием тега релиза.
 #
 # Релиз создаётся ЧЕРНОВИКОМ: файлы приложены, но наружу ничего не уходит,
 # пока ты сам не нажмёшь Publish. Чтобы публиковать сразу — draft: false ниже.
@@ -9,8 +9,6 @@ name: Release
 # внешний шаг с токенами, и решение публиковать остаётся ручным.
 
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
@@ -18,7 +16,7 @@ on:
         required: true
 
 concurrency:
-  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  group: release-${{ inputs.tag }}
   cancel-in-progress: false
 
 permissions:
@@ -48,7 +46,11 @@ jobs:
 
       - name: Resolve release tag
         id: meta
-        run: echo "tag=${{ github.event.inputs.tag || github.ref_name }}" >> "$GITHUB_OUTPUT"
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          git check-ref-format "refs/tags/$TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       # См. build.yml — core сначала, иначе Loom падает на конфигурации расширений.
       - name: Build core modules first
