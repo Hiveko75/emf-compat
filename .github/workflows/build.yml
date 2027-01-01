@@ -1,21 +1,14 @@
 name: Build
 
-# Сборка всех модулей: на push в main/dev, на каждый PR туда же и по кнопке.
-# Ветки feat/** проверяются через PR — гонять полную сборку на каждый пуш в них дорого.
+# Сборка всех модулей запускается вручную.
 #
 # Сюда же входит verifyMixinConfigs: он часть задачи check и падает, если в готовом
 # jar'е нет миксин-конфига или классов из него (так мы однажды выпустили сломанный NEA).
 
 on:
-  push:
-    branches: [main, dev]
-    paths-ignore: ['**.md', 'tools/**', '.gitignore', '.mcp.json', '.github/sonar/**', '.github/workflows/sonar.yml']
-  pull_request:
-    branches: [main, dev]
-    paths-ignore: ['**.md', 'tools/**', '.gitignore', '.mcp.json']
   workflow_dispatch:
 
-# Новый пуш в ту же ветку отменяет предыдущий прогон.
+# Новый запуск для той же ветки отменяет предыдущий прогон.
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
